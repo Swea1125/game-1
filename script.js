@@ -227,6 +227,112 @@ function drawHiddenPassage(time) {
     ctx.restore();
 }
 
+// Moving stone blocks, sliding barriers, and rotating ancient mechanisms
+const movingBlocks = [
+    { x: 216, y: 244, w: 32, h: 28, minX: 200, maxX: 292, speed: 58, dir: 1 },
+    { x: 700, y: 244, w: 32, h: 28, minX: 648, maxX: 740, speed: 58, dir: -1 },
+];
+
+const slidingBarriers = [
+    { x: 452, y: 224, w: 56, h: 16, baseX: 452, offset: 0, phase: 0 },
+];
+
+const rotatingMechanisms = [
+    { cx: 336, cy: 316, radius: 34, angle: 0, speed: 1.4 },
+    { cx: 624, cy: 316, radius: 34, angle: 1.5, speed: -1.4 },
+];
+
+function updateMechanisms(dt) {
+    for (const b of movingBlocks) {
+        b.x += b.dir * b.speed * dt;
+        if (b.x <= b.minX) {
+            b.x = b.minX;
+            b.dir = 1;
+        } else if (b.x >= b.maxX) {
+            b.x = b.maxX;
+            b.dir = -1;
+        }
+    }
+
+    for (const s of slidingBarriers) {
+        s.phase += dt * 1.4;
+        s.offset = (Math.sin(s.phase) * 0.5 + 0.5) * 44;
+        s.x = s.baseX + s.offset;
+    }
+
+    for (const r of rotatingMechanisms) {
+        r.angle += r.speed * dt;
+    }
+}
+
+function mechanismCollides(px, py) {
+    for (const b of movingBlocks) {
+        if (rectsOverlap(px, py, player.width, player.height, b)) return true;
+    }
+    for (const s of slidingBarriers) {
+        if (rectsOverlap(px, py, player.width, player.height, s)) return true;
+    }
+    const pcx = px + player.width / 2;
+    const pcy = py + player.height / 2;
+    for (const r of rotatingMechanisms) {
+        for (let i = 0; i < 2; i++) {
+            const a = r.angle + i * Math.PI;
+            const bx = r.cx + Math.cos(a) * (r.radius * 0.6);
+            const by = r.cy + Math.sin(a) * (r.radius * 0.6);
+            if (Math.hypot(pcx - bx, pcy - by) < 16) return true;
+        }
+    }
+    return false;
+}
+
+function drawMechanisms() {
+    for (const b of movingBlocks) {
+        ctx.fillStyle = "rgba(88, 52, 22, 0.35)";
+        ctx.fillRect(b.minX, b.y + b.h / 2 - 3, b.maxX - b.minX + b.w, 6);
+
+        ctx.fillStyle = "#b88954";
+        ctx.strokeStyle = "#5c3a1a";
+        ctx.lineWidth = 1.6;
+        roundRectPath(ctx, b.x, b.y, b.w, b.h, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e5c38b";
+        ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, 6);
+    }
+
+    for (const s of slidingBarriers) {
+        ctx.fillStyle = "#8a5a2c";
+        ctx.strokeStyle = "#4d2e12";
+        ctx.lineWidth = 1.6;
+        roundRectPath(ctx, s.x, s.y, s.w, s.h, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f2c65e";
+        ctx.fillRect(s.x + 6, s.y + 5, s.w - 12, 4);
+    }
+
+    for (const r of rotatingMechanisms) {
+        ctx.save();
+        ctx.translate(r.cx, r.cy);
+        ctx.rotate(r.angle);
+
+        ctx.fillStyle = "#a67540";
+        ctx.strokeStyle = "#5c3a1a";
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, -r.radius, -6, r.radius * 2, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#62f0e0";
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
 function updateWaystones(dt) {
     for (const w of routeWaystones) {
         w.pulse += dt * 3;
@@ -432,538 +538,557 @@ function updateHiddenRelic(dt) {
         hiddenRelic.revealProgress = Math.min(1, hiddenRelic.revealProgress + dt * 1.8);
     }
 
-        if (hiddenRelic.revealed && !hiddenRelic.collected) {
-            if (dist < 22 || (dist < 42 && (keys.has("e") || keys.has(" ")))) {
-                collectHiddenRelic();
-            }
+    if (hiddenRelic.revealed && !hiddenRelic.collected) {
+        if (dist < 22 || (dist < 42 && (keys.has("e") || keys.has(" ")))) {
+            collectHiddenRelic();
         }
     }
+}
 
-    function drawHiddenRelic(time) {
-        // Draw collection shockwave ring & burst particles
-        if (hiddenRelic.ringAlpha > 0) {
-            ctx.save();
-            ctx.strokeStyle = `rgba(98, 240, 224, ${hiddenRelic.ringAlpha})`;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.arc(hiddenRelic.x, hiddenRelic.y, hiddenRelic.ringRadius, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        for (const p of hiddenRelic.burstParticles) {
-            const alpha = Math.max(0, p.life / p.maxLife);
-            ctx.fillStyle = p.isGold
-                ? `rgba(244, 198, 92, ${alpha})`
-                : `rgba(98, 240, 224, ${alpha})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        if (hiddenRelic.collected) {
-            if (hiddenRelic.bannerTimer > 0) {
-                const alpha = Math.min(1, hiddenRelic.bannerTimer);
-                ctx.save();
-                ctx.fillStyle = `rgba(34, 22, 13, ${0.85 * alpha})`;
-                roundRectPath(ctx, GAME_WIDTH / 2 - 165, 50, 330, 30, 10);
-                ctx.fill();
-                ctx.strokeStyle = `rgba(98, 240, 224, ${0.85 * alpha})`;
-                ctx.lineWidth = 1.4;
-                ctx.stroke();
-                ctx.fillStyle = `rgba(248, 232, 184, ${alpha})`;
-                ctx.font = "600 13px system-ui, sans-serif";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillText("Discovered the Hidden Sunspire Relic!", GAME_WIDTH / 2, 65);
-                ctx.restore();
-            }
-            return;
-        }
-
-        const px = player.x + player.width / 2;
-        const py = player.y + player.height / 2;
-        const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
-
-        // Subtle faint shimmer in the sand when explorer gets close before reveal
-        if (!hiddenRelic.revealed) {
-            if (dist < 95) {
-                const hintAlpha = (1 - dist / 95) * (0.25 + Math.sin(time * 5) * 0.12);
-                ctx.fillStyle = `rgba(98, 240, 224, ${hintAlpha})`;
-                ctx.beginPath();
-                ctx.arc(hiddenRelic.x, hiddenRelic.y, 10, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            return;
-        }
-
-        const p = easeInOutCubic(hiddenRelic.revealProgress);
-        const bob = Math.sin(time * 3.2) * 3.5;
-
+function drawHiddenRelic(time) {
+    // Draw collection shockwave ring & burst particles
+    if (hiddenRelic.ringAlpha > 0) {
         ctx.save();
-        ctx.translate(hiddenRelic.x, hiddenRelic.y + bob - (1 - p) * 10);
-        ctx.scale(p, p);
-
-        // Radiant turquoise-gold aura
-        const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
-        aura.addColorStop(0, "rgba(98, 240, 224, 0.85)");
-        aura.addColorStop(0.5, "rgba(244, 198, 92, 0.35)");
-        aura.addColorStop(1, "rgba(244, 198, 92, 0)");
-        ctx.fillStyle = aura;
+        ctx.strokeStyle = `rgba(98, 240, 224, ${hiddenRelic.ringAlpha})`;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(0, 0, 28, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Rotating outer golden rune ring
-        ctx.save();
-        ctx.rotate(time * 1.1);
-        ctx.strokeStyle = "#f2c65e";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.arc(hiddenRelic.x, hiddenRelic.y, hiddenRelic.ringRadius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+    }
 
-        // Inner glowing turquoise sun-crystal
-        ctx.fillStyle = "#4ff0df";
-        ctx.strokeStyle = "#8a5a1e";
-        ctx.lineWidth = 1.6;
+    for (const p of hiddenRelic.burstParticles) {
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.isGold
+            ? `rgba(244, 198, 92, ${alpha})`
+            : `rgba(98, 240, 224, ${alpha})`;
         ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(0, 11);
-        ctx.lineTo(-8, 0);
-        ctx.closePath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
+    }
 
-        // Center golden eye core
-        ctx.fillStyle = "#fff1b8";
-        ctx.beginPath();
-        ctx.arc(0, 0, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-
-        // Show [E] Collect prompt when explorer is within interaction range
-        if (dist < 42) {
+    if (hiddenRelic.collected) {
+        if (hiddenRelic.bannerTimer > 0) {
+            const alpha = Math.min(1, hiddenRelic.bannerTimer);
             ctx.save();
-            ctx.fillStyle = "rgba(34, 22, 13, 0.85)";
-            roundRectPath(ctx, hiddenRelic.x - 46, hiddenRelic.y - 38, 92, 20, 6);
+            ctx.fillStyle = `rgba(34, 22, 13, ${0.85 * alpha})`;
+            roundRectPath(ctx, GAME_WIDTH / 2 - 165, 50, 330, 30, 10);
             ctx.fill();
-            ctx.strokeStyle = "#f2c65e";
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = `rgba(98, 240, 224, ${0.85 * alpha})`;
+            ctx.lineWidth = 1.4;
             ctx.stroke();
-            ctx.fillStyle = "#f7e3b5";
-            ctx.font = "600 11px system-ui, sans-serif";
+            ctx.fillStyle = `rgba(248, 232, 184, ${alpha})`;
+            ctx.font = "600 13px system-ui, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText("[E] Collect Relic", hiddenRelic.x, hiddenRelic.y - 28);
+            ctx.fillText("Discovered the Hidden Sunspire Relic!", GAME_WIDTH / 2, 65);
             ctx.restore();
+        }
+        return;
+    }
+
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
+
+    // Subtle faint shimmer in the sand when explorer gets close before reveal
+    if (!hiddenRelic.revealed) {
+        if (dist < 95) {
+            const hintAlpha = (1 - dist / 95) * (0.25 + Math.sin(time * 5) * 0.12);
+            ctx.fillStyle = `rgba(98, 240, 224, ${hintAlpha})`;
+            ctx.beginPath();
+            ctx.arc(hiddenRelic.x, hiddenRelic.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        return;
+    }
+
+    const p = easeInOutCubic(hiddenRelic.revealProgress);
+    const bob = Math.sin(time * 3.2) * 3.5;
+
+    ctx.save();
+    ctx.translate(hiddenRelic.x, hiddenRelic.y + bob - (1 - p) * 10);
+    ctx.scale(p, p);
+
+    // Radiant turquoise-gold aura
+    const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
+    aura.addColorStop(0, "rgba(98, 240, 224, 0.85)");
+    aura.addColorStop(0.5, "rgba(244, 198, 92, 0.35)");
+    aura.addColorStop(1, "rgba(244, 198, 92, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating outer golden rune ring
+    ctx.save();
+    ctx.rotate(time * 1.1);
+    ctx.strokeStyle = "#f2c65e";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner glowing turquoise sun-crystal
+    ctx.fillStyle = "#4ff0df";
+    ctx.strokeStyle = "#8a5a1e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Center golden eye core
+    ctx.fillStyle = "#fff1b8";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Show [E] Collect prompt when explorer is within interaction range
+    if (dist < 42) {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 22, 13, 0.85)";
+        roundRectPath(ctx, hiddenRelic.x - 46, hiddenRelic.y - 38, 92, 20, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#f2c65e";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#f7e3b5";
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("[E] Collect Relic", hiddenRelic.x, hiddenRelic.y - 28);
+        ctx.restore();
+    }
+}
+
+function drawWaystones() {
+    for (const w of routeWaystones) {
+        const path = shiftingSandPaths[w.pathIndex];
+        const isSafe = path && path.level < 0.25;
+        const glow = 0.65 + Math.sin(w.pulse) * 0.3;
+
+        ctx.save();
+        if (w.discovered) {
+            ctx.fillStyle = "rgba(240, 198, 102, 0.45)";
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 7, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (isSafe) {
+            const aura = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, 22);
+            aura.addColorStop(0, `rgba(98, 240, 224, ${0.75 * glow})`);
+            aura.addColorStop(1, "rgba(98, 240, 224, 0)");
+            ctx.fillStyle = aura;
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#62f0e0";
+            ctx.strokeStyle = "#185c58";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(w.x, w.y - 10);
+            ctx.lineTo(w.x + 8, w.y);
+            ctx.lineTo(w.x, w.y + 10);
+            ctx.lineTo(w.x - 8, w.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = "rgba(180, 140, 90, 0.35)";
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+// Three route-altering sanddrifts: [West Shrine, Center Temple Approach, East Oasis]
+const shiftingSandPaths = [
+    {
+        name: "West Shrine",
+        x: 242,
+        y: 292,
+        w: 64,
+        h: 48,
+        level: 0, // 0 = open, 1 = raised/blocked
+        target: 0,
+        activePhases: [2], // Blocked during phase 2
+    },
+    {
+        name: "Center Approach",
+        x: 444,
+        y: 196,
+        w: 72,
+        h: 42,
+        level: 0,
+        target: 0,
+        activePhases: [1], // Blocked during phase 1
+    },
+    {
+        name: "East Oasis",
+        x: 640,
+        y: 296,
+        w: 64,
+        h: 48,
+        level: 1,
+        target: 1,
+        activePhases: [0], // Blocked during phase 0
+    },
+];
+
+function updateShiftingSand(dt) {
+    sandShiftTimer -= dt;
+    if (sandShiftTimer <= 0) {
+        sandShiftTimer = SHIFT_INTERVAL;
+        sandPhase = (sandPhase + 1) % 3;
+        shiftBannerTimer = 2.4;
+        for (const s of shiftingSandPaths) {
+            s.target = s.activePhases.includes(sandPhase) ? 1 : 0;
         }
     }
 
-    function drawWaystones() {
-        for (const w of routeWaystones) {
-            const path = shiftingSandPaths[w.pathIndex];
-            const isSafe = path && path.level < 0.25;
-            const glow = 0.65 + Math.sin(w.pulse) * 0.3;
+    if (shiftBannerTimer > 0) {
+        shiftBannerTimer = Math.max(0, shiftBannerTimer - dt);
+    }
 
-            ctx.save();
-            if (w.discovered) {
-                ctx.fillStyle = "rgba(240, 198, 102, 0.45)";
-                ctx.beginPath();
-                ctx.arc(w.x, w.y, 7, 0, Math.PI * 2);
-                ctx.fill();
-            } else if (isSafe) {
-                const aura = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, 22);
-                aura.addColorStop(0, `rgba(98, 240, 224, ${0.75 * glow})`);
-                aura.addColorStop(1, "rgba(98, 240, 224, 0)");
-                ctx.fillStyle = aura;
-                ctx.beginPath();
-                ctx.arc(w.x, w.y, 22, 0, Math.PI * 2);
-                ctx.fill();
+    for (const s of shiftingSandPaths) {
+        const isTransitioning = Math.abs(s.level - s.target) > 0.005;
+        if (isTransitioning) {
+            s.level = moveToward(s.level, s.target, dt * 0.9);
 
-                ctx.fillStyle = "#62f0e0";
-                ctx.strokeStyle = "#185c58";
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                ctx.moveTo(w.x, w.y - 10);
-                ctx.lineTo(w.x + 8, w.y);
-                ctx.lineTo(w.x, w.y + 10);
-                ctx.lineTo(w.x - 8, w.y);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else {
-                ctx.fillStyle = "rgba(180, 140, 90, 0.35)";
-                ctx.beginPath();
-                ctx.arc(w.x, w.y, 6, 0, Math.PI * 2);
-                ctx.fill();
+            // Spawn swirling sand particles during rising/subsiding transitions
+            if (Math.random() < 0.65) {
+                const cx = s.x + s.w / 2;
+                const cy = s.y + s.h / 2;
+                const rising = s.target > s.level;
+                const angle = Math.random() * Math.PI * 2;
+                const dist = rising ? 26 + Math.random() * 14 : 6 + Math.random() * 12;
+                shiftParticles.push({
+                    x: cx + Math.cos(angle) * dist,
+                    y: cy + Math.sin(angle) * (dist * 0.65),
+                    vx: rising ? -Math.cos(angle) * 28 + 14 : Math.cos(angle) * 32 + 22,
+                    vy: rising ? -Math.sin(angle) * 18 - 10 : Math.sin(angle) * 16 - 6,
+                    r: 1.8 + Math.random() * 2.4,
+                    life: 0.55,
+                    maxLife: 0.55,
+                    isOpenGlow: !rising && s.level < 0.45,
+                });
             }
-            ctx.restore();
+        } else {
+            s.level = s.target;
         }
     }
 
-    function easeInOutCubic(t) {
-        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    for (let i = shiftParticles.length - 1; i >= 0; i--) {
+        const p = shiftParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+            shiftParticles.splice(i, 1);
+        }
     }
+}
 
-    // Three route-altering sanddrifts: [West Shrine, Center Temple Approach, East Oasis]
-    const shiftingSandPaths = [
+// Footstep sand dust puffs spawned while walking
+const footDust = [];
+
+// Track currently pressed keys
+const keys = new Set();
+
+function handleKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
+    }
+    keys.add(key);
+    const key = event.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
+    }
+    keys.add(key);
+    const key = event.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
+    }
+    keys.add(key);
+    const key = event.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
+    }
+    keys.add(key);
+}
+
+function handleKeyUp(event) {
+    keys.delete(event.key.toLowerCase());
+    keys.delete(event.key.toLowerCase());
+    keys.delete(event.key.toLowerCase());
+    keys.delete(event.key.toLowerCase());
+}
+
+function handleWindowBlur() {
+    keys.clear();
+    keys.clear();
+}
+
+window.addEventListener("keydown", handleKeyDown);
+window.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", handleWindowBlur);
+
+// Update game logic
+// Offscreen static background canvas (dunes, sand ripples, rocky pathways, courtyard)
+const bgCanvas = document.createElement("canvas");
+bgCanvas.width = GAME_WIDTH;
+bgCanvas.height = GAME_HEIGHT;
+const bgCtx = bgCanvas.getContext("2d");
+
+// World objects (colliders + drawables)
+const solids = [];
+const renderables = [];
+const braziers = [];
+const windTufts = [];
+
+// Floating wind-blown golden dust / sand motes
+const dustRng = createRng(90210);
+const dustMotes = Array.from({ length: 42 }, () => ({
+    x: dustRng() * GAME_WIDTH,
+    y: dustRng() * GAME_HEIGHT,
+    r: 1 + dustRng() * 2.1,
+    vx: 18 + dustRng() * 26,
+    vy: 4 + dustRng() * 9,
+    alpha: 0.16 + dustRng() * 0.28,
+    phase: dustRng() * Math.PI * 2,
+    x: dustRng() * GAME_WIDTH,
+    y: dustRng() * GAME_HEIGHT,
+    r: 1 + dustRng() * 2.1,
+    vx: 18 + dustRng() * 26,
+    vy: 4 + dustRng() * 9,
+    alpha: 0.16 + dustRng() * 0.28,
+    phase: dustRng() * Math.PI * 2,
+    x: dustRng() * GAME_WIDTH,
+    y: dustRng() * GAME_HEIGHT,
+    r: 1 + dustRng() * 2.1,
+    vx: 18 + dustRng() * 26,
+    vy: 4 + dustRng() * 9,
+    alpha: 0.16 + dustRng() * 0.28,
+    phase: dustRng() * Math.PI * 2,
+    x: dustRng() * GAME_WIDTH,
+    y: dustRng() * GAME_HEIGHT,
+    r: 1 + dustRng() * 2.1,
+    vx: 18 + dustRng() * 26,
+    vy: 4 + dustRng() * 9,
+    alpha: 0.16 + dustRng() * 0.28,
+    phase: dustRng() * Math.PI * 2,
+}));
+
+// Helper: draw rounded stone rectangle
+// Helper: draw rounded rectangle path
+function roundRectPath(c, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + radius, y);
+    c.lineTo(x + w - radius, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + radius);
+    c.lineTo(x + w, y + h - radius);
+    c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    c.lineTo(x + radius, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - radius);
+    c.lineTo(x, y + radius);
+    c.quadraticCurveTo(x, y, x + radius, y);
+    c.closePath();
+    const radius = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + radius, y);
+    c.lineTo(x + w - radius, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + radius);
+    c.lineTo(x + w, y + h - radius);
+    c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    c.lineTo(x + radius, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - radius);
+    c.lineTo(x, y + radius);
+    c.quadraticCurveTo(x, y, x + radius, y);
+    c.closePath();
+    const radius = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + radius, y);
+    c.lineTo(x + w - radius, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + radius);
+    c.lineTo(x + w, y + h - radius);
+    c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    c.lineTo(x + radius, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - radius);
+    c.lineTo(x, y + radius);
+    c.quadraticCurveTo(x, y, x + radius, y);
+    c.closePath();
+    const radius = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + radius, y);
+    c.lineTo(x + w - radius, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + radius);
+    c.lineTo(x + w, y + h - radius);
+    c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    c.lineTo(x + radius, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - radius);
+    c.lineTo(x, y + radius);
+    c.quadraticCurveTo(x, y, x + radius, y);
+    c.closePath();
+}
+
+// Helper: move current value smoothly toward target by maxDelta
+function moveToward(current, target, maxDelta) {
+    if (Math.abs(target - current) <= maxDelta) return target;
+    return current + Math.sign(target - current) * maxDelta;
+    if (Math.abs(target - current) <= maxDelta) return target;
+    return current + Math.sign(target - current) * maxDelta;
+}
+
+// ---------------------------------------------------------------------------
+// Static Desert Terrain Rendering (Sand Dunes, Ripples, Rocky Pathways, Plaza)
+// ---------------------------------------------------------------------------
+
+function buildDesertBackground() {
+    const rng = createRng(42077);
+    const rng = createRng(42077);
+    const rng = createRng(42077);
+    const rng = createRng(42077);
+
+    // Warm golden desert base gradient
+    const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    baseGrad.addColorStop(0, "#e5b05c");
+    baseGrad.addColorStop(0.35, "#efc46e");
+    baseGrad.addColorStop(0.75, "#e7af58");
+    baseGrad.addColorStop(1, "#cc893b");
+    bgCtx.fillStyle = baseGrad;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    // Warm golden desert base gradient
+    const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    baseGrad.addColorStop(0, "#e5b05c");
+    baseGrad.addColorStop(0.35, "#efc46e");
+    baseGrad.addColorStop(0.75, "#e7af58");
+    baseGrad.addColorStop(1, "#cc893b");
+    bgCtx.fillStyle = baseGrad;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    baseGrad.addColorStop(0, "#e5b05c");
+    baseGrad.addColorStop(0.35, "#efc46e");
+    baseGrad.addColorStop(0.75, "#e7af58");
+    baseGrad.addColorStop(1, "#cc893b");
+    bgCtx.fillStyle = baseGrad;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    baseGrad.addColorStop(0, "#e5b05c");
+    baseGrad.addColorStop(0.35, "#efc46e");
+    baseGrad.addColorStop(0.75, "#e7af58");
+    baseGrad.addColorStop(1, "#cc893b");
+    bgCtx.fillStyle = baseGrad;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Layered flowing golden sand dunes
+    const dunes = [
         {
-            name: "West Shrine",
-            x: 242,
-            y: 292,
-            w: 64,
-            h: 48,
-            level: 0, // 0 = open, 1 = raised/blocked
-            target: 0,
-            activePhases: [2], // Blocked during phase 2
+            yBase: 86,
+            c1: [240, 34],
+            c2: [680, 128],
+            endY: 74,
+            lit: "#f6cf7f",
+            shade: "#c98537",
+            shadeH: 26,
         },
         {
-            name: "Center Approach",
-            x: 444,
-            y: 196,
-            w: 72,
-            h: 42,
-            level: 0,
-            target: 0,
-            activePhases: [1], // Blocked during phase 1
+            yBase: 165,
+            c1: [290, 222],
+            c2: [620, 118],
+            endY: 182,
+            lit: "#f4ca75",
+            shade: "#c78235",
+            shadeH: 30,
         },
         {
-            name: "East Oasis",
-            x: 640,
-            y: 296,
-            w: 64,
-            h: 48,
-            level: 1,
-            target: 1,
-            activePhases: [0], // Blocked during phase 0
+            yBase: 270,
+            c1: [250, 210],
+            c2: [700, 315],
+            endY: 256,
+            lit: "#f7d484",
+            shade: "#c88134",
+            shadeH: 34,
+        },
+        {
+            yBase: 382,
+            c1: [310, 442],
+            c2: [660, 338],
+            endY: 396,
+            lit: "#f2c36b",
+            shade: "#b9732b",
+            shadeH: 36,
+        },
+        {
+            yBase: 472,
+            c1: [280, 434],
+            c2: [690, 512],
+            endY: 468,
+            lit: "#ecc06a",
+            shade: "#aa6725",
+            shadeH: 30,
         },
     ];
+    // Layered flowing golden sand dunes
+    const dunes = [
+        { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
+        { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
+        { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
+        { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
+        { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
+    ];
+    const dunes = [
+        { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
+        { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
+        { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
+        { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
+        { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
+    ];
+    const dunes = [
+        { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
+        { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
+        { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
+        { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
+        { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
+    ];
 
-    function updateShiftingSand(dt) {
-        sandShiftTimer -= dt;
-        if (sandShiftTimer <= 0) {
-            sandShiftTimer = SHIFT_INTERVAL;
-            sandPhase = (sandPhase + 1) % 3;
-            shiftBannerTimer = 2.4;
-            for (const s of shiftingSandPaths) {
-                s.target = s.activePhases.includes(sandPhase) ? 1 : 0;
-            }
-        }
-
-        if (shiftBannerTimer > 0) {
-            shiftBannerTimer = Math.max(0, shiftBannerTimer - dt);
-        }
-
-        for (const s of shiftingSandPaths) {
-            const isTransitioning = Math.abs(s.level - s.target) > 0.005;
-            if (isTransitioning) {
-                s.level = moveToward(s.level, s.target, dt * 0.9);
-
-                // Spawn swirling sand particles during rising/subsiding transitions
-                if (Math.random() < 0.65) {
-                    const cx = s.x + s.w / 2;
-                    const cy = s.y + s.h / 2;
-                    const rising = s.target > s.level;
-                    const angle = Math.random() * Math.PI * 2;
-                    const dist = rising ? 26 + Math.random() * 14 : 6 + Math.random() * 12;
-                    shiftParticles.push({
-                        x: cx + Math.cos(angle) * dist,
-                        y: cy + Math.sin(angle) * (dist * 0.65),
-                        vx: rising ? -Math.cos(angle) * 28 + 14 : Math.cos(angle) * 32 + 22,
-                        vy: rising ? -Math.sin(angle) * 18 - 10 : Math.sin(angle) * 16 - 6,
-                        r: 1.8 + Math.random() * 2.4,
-                        life: 0.55,
-                        maxLife: 0.55,
-                        isOpenGlow: !rising && s.level < 0.45,
-                    });
-                }
-            } else {
-                s.level = s.target;
-            }
-        }
-
-        for (let i = shiftParticles.length - 1; i >= 0; i--) {
-            const p = shiftParticles[i];
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.life -= dt;
-            if (p.life <= 0) {
-                shiftParticles.splice(i, 1);
-            }
-        }
-    }
-
-    // Footstep sand dust puffs spawned while walking
-    const footDust = [];
-
-    // Track currently pressed keys
-    const keys = new Set();
-
-    function handleKeyDown(event) {
-        const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-            event.preventDefault();
-        }
-        keys.add(key);
-        const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-            event.preventDefault();
-        }
-        keys.add(key);
-        const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-            event.preventDefault();
-        }
-        keys.add(key);
-        const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-            event.preventDefault();
-        }
-        keys.add(key);
-    }
-
-    function handleKeyUp(event) {
-        keys.delete(event.key.toLowerCase());
-        keys.delete(event.key.toLowerCase());
-        keys.delete(event.key.toLowerCase());
-        keys.delete(event.key.toLowerCase());
-    }
-
-    function handleWindowBlur() {
-        keys.clear();
-        keys.clear();
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleWindowBlur);
-
-    // Update game logic
-    // Offscreen static background canvas (dunes, sand ripples, rocky pathways, courtyard)
-    const bgCanvas = document.createElement("canvas");
-    bgCanvas.width = GAME_WIDTH;
-    bgCanvas.height = GAME_HEIGHT;
-    const bgCtx = bgCanvas.getContext("2d");
-
-    // World objects (colliders + drawables)
-    const solids = [];
-    const renderables = [];
-    const braziers = [];
-    const windTufts = [];
-
-    // Floating wind-blown golden dust / sand motes
-    const dustRng = createRng(90210);
-    const dustMotes = Array.from({ length: 42 }, () => ({
-        x: dustRng() * GAME_WIDTH,
-        y: dustRng() * GAME_HEIGHT,
-        r: 1 + dustRng() * 2.1,
-        vx: 18 + dustRng() * 26,
-        vy: 4 + dustRng() * 9,
-        alpha: 0.16 + dustRng() * 0.28,
-        phase: dustRng() * Math.PI * 2,
-        x: dustRng() * GAME_WIDTH,
-        y: dustRng() * GAME_HEIGHT,
-        r: 1 + dustRng() * 2.1,
-        vx: 18 + dustRng() * 26,
-        vy: 4 + dustRng() * 9,
-        alpha: 0.16 + dustRng() * 0.28,
-        phase: dustRng() * Math.PI * 2,
-        x: dustRng() * GAME_WIDTH,
-        y: dustRng() * GAME_HEIGHT,
-        r: 1 + dustRng() * 2.1,
-        vx: 18 + dustRng() * 26,
-        vy: 4 + dustRng() * 9,
-        alpha: 0.16 + dustRng() * 0.28,
-        phase: dustRng() * Math.PI * 2,
-        x: dustRng() * GAME_WIDTH,
-        y: dustRng() * GAME_HEIGHT,
-        r: 1 + dustRng() * 2.1,
-        vx: 18 + dustRng() * 26,
-        vy: 4 + dustRng() * 9,
-        alpha: 0.16 + dustRng() * 0.28,
-        phase: dustRng() * Math.PI * 2,
-    }));
-
-    // Helper: draw rounded stone rectangle
-    // Helper: draw rounded rectangle path
-    function roundRectPath(c, x, y, w, h, r) {
-        const radius = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + radius, y);
-        c.lineTo(x + w - radius, y);
-        c.quadraticCurveTo(x + w, y, x + w, y + radius);
-        c.lineTo(x + w, y + h - radius);
-        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-        c.lineTo(x + radius, y + h);
-        c.quadraticCurveTo(x, y + h, x, y + h - radius);
-        c.lineTo(x, y + radius);
-        c.quadraticCurveTo(x, y, x + radius, y);
-        c.closePath();
-        const radius = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + radius, y);
-        c.lineTo(x + w - radius, y);
-        c.quadraticCurveTo(x + w, y, x + w, y + radius);
-        c.lineTo(x + w, y + h - radius);
-        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-        c.lineTo(x + radius, y + h);
-        c.quadraticCurveTo(x, y + h, x, y + h - radius);
-        c.lineTo(x, y + radius);
-        c.quadraticCurveTo(x, y, x + radius, y);
-        c.closePath();
-        const radius = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + radius, y);
-        c.lineTo(x + w - radius, y);
-        c.quadraticCurveTo(x + w, y, x + w, y + radius);
-        c.lineTo(x + w, y + h - radius);
-        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-        c.lineTo(x + radius, y + h);
-        c.quadraticCurveTo(x, y + h, x, y + h - radius);
-        c.lineTo(x, y + radius);
-        c.quadraticCurveTo(x, y, x + radius, y);
-        c.closePath();
-        const radius = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + radius, y);
-        c.lineTo(x + w - radius, y);
-        c.quadraticCurveTo(x + w, y, x + w, y + radius);
-        c.lineTo(x + w, y + h - radius);
-        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-        c.lineTo(x + radius, y + h);
-        c.quadraticCurveTo(x, y + h, x, y + h - radius);
-        c.lineTo(x, y + radius);
-        c.quadraticCurveTo(x, y, x + radius, y);
-        c.closePath();
-    }
-
-    // Helper: move current value smoothly toward target by maxDelta
-    function moveToward(current, target, maxDelta) {
-        if (Math.abs(target - current) <= maxDelta) return target;
-        return current + Math.sign(target - current) * maxDelta;
-        if (Math.abs(target - current) <= maxDelta) return target;
-        return current + Math.sign(target - current) * maxDelta;
-    }
-
-    // ---------------------------------------------------------------------------
-    // Static Desert Terrain Rendering (Sand Dunes, Ripples, Rocky Pathways, Plaza)
-    // ---------------------------------------------------------------------------
-
-    function buildDesertBackground() {
-        const rng = createRng(42077);
-        const rng = createRng(42077);
-        const rng = createRng(42077);
-        const rng = createRng(42077);
-
-        // Warm golden desert base gradient
-        const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-        baseGrad.addColorStop(0, "#e5b05c");
-        baseGrad.addColorStop(0.35, "#efc46e");
-        baseGrad.addColorStop(0.75, "#e7af58");
-        baseGrad.addColorStop(1, "#cc893b");
-        bgCtx.fillStyle = baseGrad;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        // Warm golden desert base gradient
-        const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-        baseGrad.addColorStop(0, "#e5b05c");
-        baseGrad.addColorStop(0.35, "#efc46e");
-        baseGrad.addColorStop(0.75, "#e7af58");
-        baseGrad.addColorStop(1, "#cc893b");
-        bgCtx.fillStyle = baseGrad;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-        baseGrad.addColorStop(0, "#e5b05c");
-        baseGrad.addColorStop(0.35, "#efc46e");
-        baseGrad.addColorStop(0.75, "#e7af58");
-        baseGrad.addColorStop(1, "#cc893b");
-        bgCtx.fillStyle = baseGrad;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const baseGrad = bgCtx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-        baseGrad.addColorStop(0, "#e5b05c");
-        baseGrad.addColorStop(0.35, "#efc46e");
-        baseGrad.addColorStop(0.75, "#e7af58");
-        baseGrad.addColorStop(1, "#cc893b");
-        bgCtx.fillStyle = baseGrad;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-
-        // Layered flowing golden sand dunes
-        const dunes = [
-            {
-                yBase: 86,
-                c1: [240, 34],
-                c2: [680, 128],
-                endY: 74,
-                lit: "#f6cf7f",
-                shade: "#c98537",
-                shadeH: 26,
-            },
-            {
-                yBase: 165,
-                c1: [290, 222],
-                c2: [620, 118],
-                endY: 182,
-                lit: "#f4ca75",
-                shade: "#c78235",
-                shadeH: 30,
-            },
-            {
-                yBase: 270,
-                c1: [250, 210],
-                c2: [700, 315],
-                endY: 256,
-                lit: "#f7d484",
-                shade: "#c88134",
-                shadeH: 34,
-            },
-            {
-                yBase: 382,
-                c1: [310, 442],
-                c2: [660, 338],
-                endY: 396,
-                lit: "#f2c36b",
-                shade: "#b9732b",
-                shadeH: 36,
-            },
-            {
-                yBase: 472,
-                c1: [280, 434],
-                c2: [690, 512],
-                endY: 468,
-                lit: "#ecc06a",
-                shade: "#aa6725",
-                shadeH: 30,
-            },
-        ];
-        // Layered flowing golden sand dunes
-        const dunes = [
-            { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
-            { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
-            { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
-            { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
-            { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
-        ];
-        const dunes = [
-            { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
-            { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
-            { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
-            { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
-            { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
-        ];
-        const dunes = [
-            { yBase: 86, c1: [240, 34], c2: [680, 128], endY: 74, shadeH: 26 },
-            { yBase: 165, c1: [290, 222], c2: [620, 118], endY: 182, shadeH: 30 },
-            { yBase: 270, c1: [250, 210], c2: [700, 315], endY: 256, shadeH: 34 },
-            { yBase: 382, c1: [310, 442], c2: [660, 338], endY: 396, shadeH: 36 },
-            { yBase: 472, c1: [280, 434], c2: [690, 512], endY: 468, shadeH: 30 },
-        ];
-
+    for (const d of dunes) {
+        // Leeward shaded slope below crest
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, d.yBase);
+        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
+        bgCtx.lineTo(GAME_WIDTH, d.endY + d.shadeH);
+        bgCtx.bezierCurveTo(
+            d.c2[0],
+            d.c2[1] + d.shadeH * 1.15,
+            d.c1[0],
+            d.c1[1] + d.shadeH * 0.9,
+            0,
+            d.yBase + d.shadeH
+        );
+        bgCtx.closePath();
+        const shadeGrad = bgCtx.createLinearGradient(0, d.yBase - 12, 0, d.yBase + d.shadeH + 20);
+        shadeGrad.addColorStop(0, "rgba(176, 108, 38, 0.38)");
+        shadeGrad.addColorStop(1, "rgba(176, 108, 38, 0)");
+        bgCtx.fillStyle = shadeGrad;
+        bgCtx.fill();
         for (const d of dunes) {
-            // Leeward shaded slope below crest
             bgCtx.beginPath();
             bgCtx.moveTo(0, d.yBase);
             bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
@@ -1020,60 +1145,34 @@ function updateHiddenRelic(dt) {
                     shadeGrad.addColorStop(1, "rgba(176, 108, 38, 0)");
                     bgCtx.fillStyle = shadeGrad;
                     bgCtx.fill();
-                    for (const d of dunes) {
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
-                        bgCtx.lineTo(GAME_WIDTH, d.endY + d.shadeH);
-                        bgCtx.bezierCurveTo(
-                            d.c2[0],
-                            d.c2[1] + d.shadeH * 1.15,
-                            d.c1[0],
-                            d.c1[1] + d.shadeH * 0.9,
-                            0,
-                            d.yBase + d.shadeH
-                        );
-                        bgCtx.closePath();
-                        const shadeGrad = bgCtx.createLinearGradient(0, d.yBase - 12, 0, d.yBase + d.shadeH + 20);
-                        shadeGrad.addColorStop(0, "rgba(176, 108, 38, 0.38)");
-                        shadeGrad.addColorStop(1, "rgba(176, 108, 38, 0)");
-                        bgCtx.fillStyle = shadeGrad;
-                        bgCtx.fill();
 
-                        // Sunlit ridge highlight along crest
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
-                        bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
-                        bgCtx.lineWidth = 4;
-                        bgCtx.stroke();
-                        // Sunlit ridge highlight along crest
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
-                        bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
-                        bgCtx.lineWidth = 4;
-                        bgCtx.stroke();
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
-                        bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
-                        bgCtx.lineWidth = 4;
-                        bgCtx.stroke();
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
-                        bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
-                        bgCtx.lineWidth = 4;
-                        bgCtx.stroke();
+                    // Sunlit ridge highlight along crest
+                    bgCtx.beginPath();
+                    bgCtx.moveTo(0, d.yBase);
+                    bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
+                    bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
+                    bgCtx.lineWidth = 4;
+                    bgCtx.stroke();
+                    // Sunlit ridge highlight along crest
+                    bgCtx.beginPath();
+                    bgCtx.moveTo(0, d.yBase);
+                    bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
+                    bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
+                    bgCtx.lineWidth = 4;
+                    bgCtx.stroke();
+                    bgCtx.beginPath();
+                    bgCtx.moveTo(0, d.yBase);
+                    bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
+                    bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
+                    bgCtx.lineWidth = 4;
+                    bgCtx.stroke();
+                    bgCtx.beginPath();
+                    bgCtx.moveTo(0, d.yBase);
+                    bgCtx.bezierCurveTo(d.c1[0], d.c1[1], d.c2[0], d.c2[1], GAME_WIDTH, d.endY);
+                    bgCtx.strokeStyle = "rgba(255, 240, 190, 0.45)";
+                    bgCtx.lineWidth = 4;
+                    bgCtx.stroke();
 
-                        bgCtx.beginPath();
-                        bgCtx.moveTo(0, d.yBase + 2);
-                        bgCtx.bezierCurveTo(d.c1[0], d.c1[1] + 2, d.c2[0], d.c2[1] + 2, GAME_WIDTH, d.endY + 2);
-                        bgCtx.strokeStyle = "rgba(165, 98, 32, 0.22)";
-                        bgCtx.lineWidth = 2;
-                        bgCtx.stroke();
-                    }
                     bgCtx.beginPath();
                     bgCtx.moveTo(0, d.yBase + 2);
                     bgCtx.bezierCurveTo(d.c1[0], d.c1[1] + 2, d.c2[0], d.c2[1] + 2, GAME_WIDTH, d.endY + 2);
@@ -1095,139 +1194,156 @@ function updateHiddenRelic(dt) {
             bgCtx.lineWidth = 2;
             bgCtx.stroke();
         }
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, d.yBase + 2);
+        bgCtx.bezierCurveTo(d.c1[0], d.c1[1] + 2, d.c2[0], d.c2[1] + 2, GAME_WIDTH, d.endY + 2);
+        bgCtx.strokeStyle = "rgba(165, 98, 32, 0.22)";
+        bgCtx.lineWidth = 2;
+        bgCtx.stroke();
+    }
 
-        // Soft sunlit pools on upper dunes & subtle corner vignette
-        const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
-        sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
-        sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
-        bgCtx.fillStyle = sunGlow;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        // Soft sunlit pools on upper dunes
-        const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
-        sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
-        sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
-        bgCtx.fillStyle = sunGlow;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
-        sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
-        sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
-        bgCtx.fillStyle = sunGlow;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
-        sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
-        sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
-        bgCtx.fillStyle = sunGlow;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    // Soft sunlit pools on upper dunes & subtle corner vignette
+    const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
+    sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
+    sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
+    bgCtx.fillStyle = sunGlow;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    // Soft sunlit pools on upper dunes
+    const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
+    sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
+    sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
+    bgCtx.fillStyle = sunGlow;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
+    sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
+    sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
+    bgCtx.fillStyle = sunGlow;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const sunGlow = bgCtx.createRadialGradient(780, 70, 20, 780, 70, 420);
+    sunGlow.addColorStop(0, "rgba(255, 244, 196, 0.32)");
+    sunGlow.addColorStop(1, "rgba(255, 244, 196, 0)");
+    bgCtx.fillStyle = sunGlow;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-        // Wind-swept sand ripple lines
-        bgCtx.lineCap = "round";
-        for (let i = 0; i < 95; i++) {
-            const rx = rng() * GAME_WIDTH;
-            const ry = rng() * GAME_HEIGHT;
-            const len = 26 + rng() * 58;
-            const curve = (rng() - 0.5) * 10;
-            bgCtx.beginPath();
-            bgCtx.moveTo(rx, ry);
-            bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
-            bgCtx.strokeStyle =
-                i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
-            bgCtx.lineWidth = 1.5;
-            bgCtx.stroke();
-        }
-        // Wind-swept sand ripple lines
-        bgCtx.lineCap = "round";
-        for (let i = 0; i < 95; i++) {
-            const rx = rng() * GAME_WIDTH;
-            const ry = rng() * GAME_HEIGHT;
-            const len = 26 + rng() * 58;
-            const curve = (rng() - 0.5) * 10;
-            bgCtx.beginPath();
-            bgCtx.moveTo(rx, ry);
-            bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
-            bgCtx.strokeStyle =
-                i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
-            bgCtx.lineWidth = 1.5;
-            bgCtx.stroke();
-        }
-        bgCtx.lineCap = "round";
-        for (let i = 0; i < 95; i++) {
-            const rx = rng() * GAME_WIDTH;
-            const ry = rng() * GAME_HEIGHT;
-            const len = 26 + rng() * 58;
-            const curve = (rng() - 0.5) * 10;
-            bgCtx.beginPath();
-            bgCtx.moveTo(rx, ry);
-            bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
-            bgCtx.strokeStyle =
-                i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
-            bgCtx.lineWidth = 1.5;
-            bgCtx.stroke();
-        }
-        bgCtx.lineCap = "round";
-        for (let i = 0; i < 95; i++) {
-            const rx = rng() * GAME_WIDTH;
-            const ry = rng() * GAME_HEIGHT;
-            const len = 26 + rng() * 58;
-            const curve = (rng() - 0.5) * 10;
-            bgCtx.beginPath();
-            bgCtx.moveTo(rx, ry);
-            bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
-            bgCtx.strokeStyle =
-                i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
-            bgCtx.lineWidth = 1.5;
-            bgCtx.stroke();
-        }
+    // Wind-swept sand ripple lines
+    bgCtx.lineCap = "round";
+    for (let i = 0; i < 95; i++) {
+        const rx = rng() * GAME_WIDTH;
+        const ry = rng() * GAME_HEIGHT;
+        const len = 26 + rng() * 58;
+        const curve = (rng() - 0.5) * 10;
+        bgCtx.beginPath();
+        bgCtx.moveTo(rx, ry);
+        bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
+        bgCtx.strokeStyle =
+            i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
+        bgCtx.lineWidth = 1.5;
+        bgCtx.stroke();
+    }
+    // Wind-swept sand ripple lines
+    bgCtx.lineCap = "round";
+    for (let i = 0; i < 95; i++) {
+        const rx = rng() * GAME_WIDTH;
+        const ry = rng() * GAME_HEIGHT;
+        const len = 26 + rng() * 58;
+        const curve = (rng() - 0.5) * 10;
+        bgCtx.beginPath();
+        bgCtx.moveTo(rx, ry);
+        bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
+        bgCtx.strokeStyle =
+            i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
+        bgCtx.lineWidth = 1.5;
+        bgCtx.stroke();
+    }
+    bgCtx.lineCap = "round";
+    for (let i = 0; i < 95; i++) {
+        const rx = rng() * GAME_WIDTH;
+        const ry = rng() * GAME_HEIGHT;
+        const len = 26 + rng() * 58;
+        const curve = (rng() - 0.5) * 10;
+        bgCtx.beginPath();
+        bgCtx.moveTo(rx, ry);
+        bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
+        bgCtx.strokeStyle =
+            i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
+        bgCtx.lineWidth = 1.5;
+        bgCtx.stroke();
+    }
+    bgCtx.lineCap = "round";
+    for (let i = 0; i < 95; i++) {
+        const rx = rng() * GAME_WIDTH;
+        const ry = rng() * GAME_HEIGHT;
+        const len = 26 + rng() * 58;
+        const curve = (rng() - 0.5) * 10;
+        bgCtx.beginPath();
+        bgCtx.moveTo(rx, ry);
+        bgCtx.quadraticCurveTo(rx + len / 2, ry + curve, rx + len, ry + 1);
+        bgCtx.strokeStyle =
+            i % 2 === 0 ? "rgba(255, 236, 178, 0.22)" : "rgba(160, 96, 32, 0.16)";
+        bgCtx.lineWidth = 1.5;
+        bgCtx.stroke();
+    }
 
-        // Fine sand grain speckles
-        for (let i = 0; i < 1200; i++) {
-            const sx = rng() * GAME_WIDTH;
-            const sy = rng() * GAME_HEIGHT;
-            const r = rng() < 0.8 ? 1 : 1.7;
-            bgCtx.fillStyle =
-                rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
-            bgCtx.fillRect(sx, sy, r, r);
-        }
-        // Fine sand grain speckles
-        for (let i = 0; i < 1200; i++) {
-            const sx = rng() * GAME_WIDTH;
-            const sy = rng() * GAME_HEIGHT;
-            const r = rng() < 0.8 ? 1 : 1.7;
-            bgCtx.fillStyle =
-                rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
-            bgCtx.fillRect(sx, sy, r, r);
-        }
-        for (let i = 0; i < 1200; i++) {
-            const sx = rng() * GAME_WIDTH;
-            const sy = rng() * GAME_HEIGHT;
-            const r = rng() < 0.8 ? 1 : 1.7;
-            bgCtx.fillStyle =
-                rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
-            bgCtx.fillRect(sx, sy, r, r);
-        }
-        for (let i = 0; i < 1200; i++) {
-            const sx = rng() * GAME_WIDTH;
-            const sy = rng() * GAME_HEIGHT;
-            const r = rng() < 0.8 ? 1 : 1.7;
-            bgCtx.fillStyle =
-                rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
-            bgCtx.fillRect(sx, sy, r, r);
-        }
+    // Fine sand grain speckles
+    for (let i = 0; i < 1200; i++) {
+        const sx = rng() * GAME_WIDTH;
+        const sy = rng() * GAME_HEIGHT;
+        const r = rng() < 0.8 ? 1 : 1.7;
+        bgCtx.fillStyle =
+            rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
+        bgCtx.fillRect(sx, sy, r, r);
+    }
+    // Fine sand grain speckles
+    for (let i = 0; i < 1200; i++) {
+        const sx = rng() * GAME_WIDTH;
+        const sy = rng() * GAME_HEIGHT;
+        const r = rng() < 0.8 ? 1 : 1.7;
+        bgCtx.fillStyle =
+            rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
+        bgCtx.fillRect(sx, sy, r, r);
+    }
+    for (let i = 0; i < 1200; i++) {
+        const sx = rng() * GAME_WIDTH;
+        const sy = rng() * GAME_HEIGHT;
+        const r = rng() < 0.8 ? 1 : 1.7;
+        bgCtx.fillStyle =
+            rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
+        bgCtx.fillRect(sx, sy, r, r);
+    }
+    for (let i = 0; i < 1200; i++) {
+        const sx = rng() * GAME_WIDTH;
+        const sy = rng() * GAME_HEIGHT;
+        const r = rng() < 0.8 ? 1 : 1.7;
+        bgCtx.fillStyle =
+            rng() < 0.45 ? "rgba(255, 244, 206, 0.3)" : "rgba(145, 86, 28, 0.22)";
+        bgCtx.fillRect(sx, sy, r, r);
+    }
 
-        // Subtle oasis depression on the lower-right corner (cool turquoise pool edge)
-        drawOasisPool(bgCtx, 818, 434);
-        // Oasis pool on lower right
-        drawOasisPool(bgCtx, 818, 434);
-        drawOasisPool(bgCtx, 818, 434);
-        drawRockyPathway(bgCtx, rng);
-        drawCentralCourtyard(bgCtx, 480, 316, rng);
-        drawOasisPool(bgCtx, 818, 434);
-        drawRockyPathway(bgCtx, rng);
-        drawCentralCourtyard(bgCtx, 480, 316, rng);
+    // Subtle oasis depression on the lower-right corner (cool turquoise pool edge)
+    drawOasisPool(bgCtx, 818, 434);
+    // Oasis pool on lower right
+    drawOasisPool(bgCtx, 818, 434);
+    drawOasisPool(bgCtx, 818, 434);
+    drawRockyPathway(bgCtx, rng);
+    drawCentralCourtyard(bgCtx, 480, 316, rng);
+    drawOasisPool(bgCtx, 818, 434);
+    drawRockyPathway(bgCtx, rng);
+    drawCentralCourtyard(bgCtx, 480, 316, rng);
 
-        // Rocky compacted dirt under-paths
-        drawRockyPathway(bgCtx, rng);
-        // Rocky pathways
-        drawRockyPathway(bgCtx, rng);
+    // Rocky compacted dirt under-paths
+    drawRockyPathway(bgCtx, rng);
+    // Rocky pathways
+    drawRockyPathway(bgCtx, rng);
+    for (let i = 0; i < 110; i++) {
+        const px = rng() * GAME_WIDTH;
+        const py = rng() * GAME_HEIGHT;
+        const rx = 2 + rng() * 4.5;
+        const ry = 1.5 + rng() * 2.8;
+        const rot = rng() * Math.PI;
+        bgCtx.fillStyle = "rgba(102, 62, 26, 0.35)";
+        bgCtx.beginPath();
+        bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rot, 0, Math.PI * 2);
+        bgCtx.fill();
         for (let i = 0; i < 110; i++) {
             const px = rng() * GAME_WIDTH;
             const py = rng() * GAME_HEIGHT;
@@ -1238,424 +1354,430 @@ function updateHiddenRelic(dt) {
             bgCtx.beginPath();
             bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rot, 0, Math.PI * 2);
             bgCtx.fill();
-            for (let i = 0; i < 110; i++) {
-                const px = rng() * GAME_WIDTH;
-                const py = rng() * GAME_HEIGHT;
-                const rx = 2 + rng() * 4.5;
-                const ry = 1.5 + rng() * 2.8;
-                const rot = rng() * Math.PI;
-                bgCtx.fillStyle = "rgba(102, 62, 26, 0.35)";
-                bgCtx.beginPath();
-                bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rot, 0, Math.PI * 2);
-                bgCtx.fill();
 
-                // Ancient cracked sundial mosaic courtyard in the center
-                drawCentralCourtyard(bgCtx, 480, 316, rng);
-                // Ancient cracked sundial mosaic courtyard in the center
-                drawCentralCourtyard(bgCtx, 480, 316, rng);
-                bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
-                bgCtx.beginPath();
-                bgCtx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
-                bgCtx.fill();
-            }
+            // Ancient cracked sundial mosaic courtyard in the center
+            drawCentralCourtyard(bgCtx, 480, 316, rng);
+            // Ancient cracked sundial mosaic courtyard in the center
+            drawCentralCourtyard(bgCtx, 480, 316, rng);
             bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
             bgCtx.beginPath();
             bgCtx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
             bgCtx.fill();
         }
+        bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
+        bgCtx.beginPath();
+        bgCtx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+        bgCtx.fill();
+    }
 
-        // Scatter small pebbles along paths and ruins
+    // Scatter small pebbles along paths and ruins
+    for (let i = 0; i < 110; i++) {
+        const px = rng() * GAME_WIDTH;
+        const py = rng() * GAME_HEIGHT;
+        const rx = 2 + rng() * 4.5;
+        const ry = 1.5 + rng() * 2.8;
+        bgCtx.fillStyle = "rgba(102, 62, 26, 0.35)";
+        bgCtx.beginPath();
+        bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+        bgCtx.fill();
+        // Scattered pebbles along paths and ruins
         for (let i = 0; i < 110; i++) {
             const px = rng() * GAME_WIDTH;
             const py = rng() * GAME_HEIGHT;
             const rx = 2 + rng() * 4.5;
             const ry = 1.5 + rng() * 2.8;
+            const rot = rng() * Math.PI;
             bgCtx.fillStyle = "rgba(102, 62, 26, 0.35)";
             bgCtx.beginPath();
-            bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+            bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rot, 0, Math.PI * 2);
             bgCtx.fill();
-            // Scattered pebbles along paths and ruins
-            for (let i = 0; i < 110; i++) {
-                const px = rng() * GAME_WIDTH;
-                const py = rng() * GAME_HEIGHT;
-                const rx = 2 + rng() * 4.5;
-                const ry = 1.5 + rng() * 2.8;
-                const rot = rng() * Math.PI;
-                bgCtx.fillStyle = "rgba(102, 62, 26, 0.35)";
-                bgCtx.beginPath();
-                bgCtx.ellipse(px + 1, py + 1.5, rx, ry, rot, 0, Math.PI * 2);
-                bgCtx.fill();
 
-                bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
-                bgCtx.beginPath();
-                bgCtx.ellipse(px, py, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-                bgCtx.fill();
-            }
             bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
             bgCtx.beginPath();
-            bgCtx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+            bgCtx.ellipse(px, py, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
             bgCtx.fill();
         }
-
-        // Subtle warm atmospheric edge vignette
-        const vignette = bgCtx.createRadialGradient(
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.32,
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.68
-        );
-        vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
-        bgCtx.fillStyle = vignette;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        // Subtle warm atmospheric edge vignette
-        const vignette = bgCtx.createRadialGradient(
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.32,
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.68
-        );
-        vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
-        bgCtx.fillStyle = vignette;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const vignette = bgCtx.createRadialGradient(
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.32,
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.68
-        );
-        vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
-        bgCtx.fillStyle = vignette;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-        const vignette = bgCtx.createRadialGradient(
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.32,
-            GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
-            GAME_WIDTH * 0.68
-        );
-        vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
-        bgCtx.fillStyle = vignette;
-        bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+        bgCtx.fillStyle = rng() < 0.5 ? "#c9a87c" : "#b28e63";
+        bgCtx.beginPath();
+        bgCtx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+        bgCtx.fill();
     }
 
-    function drawOasisPool(c, cx, cy) {
-        // Damp darkened sand rim
-        c.save();
-        c.translate(cx, cy);
-        c.scale(1.38, 0.78);
-        c.save();
-        c.translate(cx, cy);
-        c.scale(1.38, 0.78);
-        c.save();
-        c.translate(cx, cy);
-        c.scale(1.38, 0.78);
-        c.save();
-        c.translate(cx, cy);
-        c.scale(1.38, 0.78);
+    // Subtle warm atmospheric edge vignette
+    const vignette = bgCtx.createRadialGradient(
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.32,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.68
+    );
+    vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
+    bgCtx.fillStyle = vignette;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    // Subtle warm atmospheric edge vignette
+    const vignette = bgCtx.createRadialGradient(
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.32,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.68
+    );
+    vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
+    bgCtx.fillStyle = vignette;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const vignette = bgCtx.createRadialGradient(
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.32,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.68
+    );
+    vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
+    bgCtx.fillStyle = vignette;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    const vignette = bgCtx.createRadialGradient(
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.32,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH * 0.68
+    );
+    vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vignette.addColorStop(1, "rgba(62, 34, 14, 0.28)");
+    bgCtx.fillStyle = vignette;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+}
 
-        const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
-        damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
-        damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
-        damp.addColorStop(1, "rgba(155, 102, 42, 0)");
-        c.fillStyle = damp;
-        c.beginPath();
-        c.arc(0, 0, 74, 0, Math.PI * 2);
-        c.fill();
-        const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
-        damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
-        damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
-        damp.addColorStop(1, "rgba(155, 102, 42, 0)");
-        c.fillStyle = damp;
-        c.beginPath();
-        c.arc(0, 0, 74, 0, Math.PI * 2);
-        c.fill();
-        const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
-        damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
-        damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
-        damp.addColorStop(1, "rgba(155, 102, 42, 0)");
-        c.fillStyle = damp;
-        c.beginPath();
-        c.arc(0, 0, 74, 0, Math.PI * 2);
-        c.fill();
-        const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
-        damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
-        damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
-        damp.addColorStop(1, "rgba(155, 102, 42, 0)");
-        c.fillStyle = damp;
-        c.beginPath();
-        c.arc(0, 0, 74, 0, Math.PI * 2);
-        c.fill();
+function drawOasisPool(c, cx, cy) {
+    // Damp darkened sand rim
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1.38, 0.78);
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1.38, 0.78);
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1.38, 0.78);
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1.38, 0.78);
 
-        // Lush grass patches near water edge
-        c.fillStyle = "rgba(86, 128, 62, 0.55)";
-        c.beginPath();
-        c.arc(0, 0, 56, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "rgba(86, 128, 62, 0.55)";
-        c.beginPath();
-        c.arc(0, 0, 56, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "rgba(86, 128, 62, 0.55)";
-        c.beginPath();
-        c.arc(0, 0, 56, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "rgba(86, 128, 62, 0.55)";
-        c.beginPath();
-        c.arc(0, 0, 56, 0, Math.PI * 2);
-        c.fill();
+    const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
+    damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
+    damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
+    damp.addColorStop(1, "rgba(155, 102, 42, 0)");
+    c.fillStyle = damp;
+    c.beginPath();
+    c.arc(0, 0, 74, 0, Math.PI * 2);
+    c.fill();
+    const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
+    damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
+    damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
+    damp.addColorStop(1, "rgba(155, 102, 42, 0)");
+    c.fillStyle = damp;
+    c.beginPath();
+    c.arc(0, 0, 74, 0, Math.PI * 2);
+    c.fill();
+    const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
+    damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
+    damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
+    damp.addColorStop(1, "rgba(155, 102, 42, 0)");
+    c.fillStyle = damp;
+    c.beginPath();
+    c.arc(0, 0, 74, 0, Math.PI * 2);
+    c.fill();
+    const damp = c.createRadialGradient(0, 0, 34, 0, 0, 74);
+    damp.addColorStop(0, "rgba(120, 78, 34, 0.65)");
+    damp.addColorStop(0.68, "rgba(155, 102, 42, 0.35)");
+    damp.addColorStop(1, "rgba(155, 102, 42, 0)");
+    c.fillStyle = damp;
+    c.beginPath();
+    c.arc(0, 0, 74, 0, Math.PI * 2);
+    c.fill();
 
-        // Water body
-        const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
-        water.addColorStop(0, "#5ad7c9");
-        water.addColorStop(0.6, "#2c9e9a");
-        water.addColorStop(1, "#1e6f72");
-        c.fillStyle = water;
-        c.beginPath();
-        c.arc(0, 0, 46, 0, Math.PI * 2);
-        c.fill();
-        const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
-        water.addColorStop(0, "#5ad7c9");
-        water.addColorStop(0.6, "#2c9e9a");
-        water.addColorStop(1, "#1e6f72");
-        c.fillStyle = water;
-        c.beginPath();
-        c.arc(0, 0, 46, 0, Math.PI * 2);
-        c.fill();
-        const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
-        water.addColorStop(0, "#5ad7c9");
-        water.addColorStop(0.6, "#2c9e9a");
-        water.addColorStop(1, "#1e6f72");
-        c.fillStyle = water;
-        c.beginPath();
-        c.arc(0, 0, 46, 0, Math.PI * 2);
-        c.fill();
-        const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
-        water.addColorStop(0, "#5ad7c9");
-        water.addColorStop(0.6, "#2c9e9a");
-        water.addColorStop(1, "#1e6f72");
-        c.fillStyle = water;
-        c.beginPath();
-        c.arc(0, 0, 46, 0, Math.PI * 2);
-        c.fill();
+    // Lush grass patches near water edge
+    c.fillStyle = "rgba(86, 128, 62, 0.55)";
+    c.beginPath();
+    c.arc(0, 0, 56, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "rgba(86, 128, 62, 0.55)";
+    c.beginPath();
+    c.arc(0, 0, 56, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "rgba(86, 128, 62, 0.55)";
+    c.beginPath();
+    c.arc(0, 0, 56, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "rgba(86, 128, 62, 0.55)";
+    c.beginPath();
+    c.arc(0, 0, 56, 0, Math.PI * 2);
+    c.fill();
 
-        // Soft shoreline highlight
-        c.strokeStyle = "rgba(225, 250, 245, 0.5)";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, 41, -0.5, 2.2);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(225, 250, 245, 0.5)";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, 41, -0.5, 2.2);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(225, 250, 245, 0.5)";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, 41, -0.5, 2.2);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(225, 250, 245, 0.5)";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, 41, -0.5, 2.2);
-        c.stroke();
-        c.restore();
-    }
+    // Water body
+    const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
+    water.addColorStop(0, "#5ad7c9");
+    water.addColorStop(0.6, "#2c9e9a");
+    water.addColorStop(1, "#1e6f72");
+    c.fillStyle = water;
+    c.beginPath();
+    c.arc(0, 0, 46, 0, Math.PI * 2);
+    c.fill();
+    const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
+    water.addColorStop(0, "#5ad7c9");
+    water.addColorStop(0.6, "#2c9e9a");
+    water.addColorStop(1, "#1e6f72");
+    c.fillStyle = water;
+    c.beginPath();
+    c.arc(0, 0, 46, 0, Math.PI * 2);
+    c.fill();
+    const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
+    water.addColorStop(0, "#5ad7c9");
+    water.addColorStop(0.6, "#2c9e9a");
+    water.addColorStop(1, "#1e6f72");
+    c.fillStyle = water;
+    c.beginPath();
+    c.arc(0, 0, 46, 0, Math.PI * 2);
+    c.fill();
+    const water = c.createRadialGradient(-8, -10, 6, 0, 0, 48);
+    water.addColorStop(0, "#5ad7c9");
+    water.addColorStop(0.6, "#2c9e9a");
+    water.addColorStop(1, "#1e6f72");
+    c.fillStyle = water;
+    c.beginPath();
+    c.arc(0, 0, 46, 0, Math.PI * 2);
+    c.fill();
 
-    function drawFlagstone(c, x, y, w, h, angle, rng) {
-        c.save();
-        c.translate(x, y);
-        c.rotate(angle);
-        c.save();
-        c.translate(x, y);
-        c.rotate(angle);
-        c.save();
-        c.translate(x, y);
-        c.rotate(angle);
-        c.save();
-        c.translate(x, y);
-        c.rotate(angle);
+    // Soft shoreline highlight
+    c.strokeStyle = "rgba(225, 250, 245, 0.5)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 41, -0.5, 2.2);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(225, 250, 245, 0.5)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 41, -0.5, 2.2);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(225, 250, 245, 0.5)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 41, -0.5, 2.2);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(225, 250, 245, 0.5)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 41, -0.5, 2.2);
+    c.stroke();
+    c.restore();
+}
 
-        // Embedded shadow
-        c.fillStyle = "rgba(105, 62, 24, 0.38)";
-        roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
-        c.fill();
-        c.fillStyle = "rgba(105, 62, 24, 0.38)";
-        roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
-        c.fill();
-        c.fillStyle = "rgba(105, 62, 24, 0.38)";
-        roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
-        c.fill();
-        c.fillStyle = "rgba(105, 62, 24, 0.38)";
-        roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
-        c.fill();
+function drawFlagstone(c, x, y, w, h, angle, rng) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
 
-        // Base sandstone slab
-        const shade = Math.floor(rng() * 18);
-        c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.fill();
-        const shade = Math.floor(rng() * 18);
-        c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.fill();
-        const shade = Math.floor(rng() * 18);
-        c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.fill();
-        const shade = Math.floor(rng() * 18);
-        c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.fill();
+    // Embedded shadow
+    c.fillStyle = "rgba(105, 62, 24, 0.38)";
+    roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
+    c.fill();
+    c.fillStyle = "rgba(105, 62, 24, 0.38)";
+    roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
+    c.fill();
+    c.fillStyle = "rgba(105, 62, 24, 0.38)";
+    roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
+    c.fill();
+    c.fillStyle = "rgba(105, 62, 24, 0.38)";
+    roundRectPath(c, -w / 2 + 2, -h / 2 + 3, w, h, 5);
+    c.fill();
 
-        // Sunlit top bevel
-        c.strokeStyle = "rgba(255, 238, 198, 0.55)";
-        c.lineWidth = 1.5;
-        c.strokeStyle = "rgba(255, 238, 198, 0.55)";
-        c.lineWidth = 1.5;
-        c.strokeStyle = "rgba(255, 238, 198, 0.55)";
-        c.lineWidth = 1.5;
-        c.strokeStyle = "rgba(255, 238, 198, 0.55)";
-        c.lineWidth = 1.5;
+    // Base sandstone slab
+    const shade = Math.floor(rng() * 18);
+    c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.fill();
+    const shade = Math.floor(rng() * 18);
+    c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.fill();
+    const shade = Math.floor(rng() * 18);
+    c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.fill();
+    const shade = Math.floor(rng() * 18);
+    c.fillStyle = `rgb(${212 - shade}, ${180 - shade}, ${132 - shade})`;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.fill();
+
+    // Sunlit top bevel
+    c.strokeStyle = "rgba(255, 238, 198, 0.55)";
+    c.lineWidth = 1.5;
+    c.strokeStyle = "rgba(255, 238, 198, 0.55)";
+    c.lineWidth = 1.5;
+    c.strokeStyle = "rgba(255, 238, 198, 0.55)";
+    c.lineWidth = 1.5;
+    c.strokeStyle = "rgba(255, 238, 198, 0.55)";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(-w / 2 + 4, -h / 2 + 2);
+    c.lineTo(w / 2 - 4, -h / 2 + 2);
+    c.stroke();
+
+    if (rng() < 0.45) {
+        c.strokeStyle = "rgba(104, 68, 36, 0.45)";
+        c.lineWidth = 1;
         c.beginPath();
         c.moveTo(-w / 2 + 4, -h / 2 + 2);
         c.lineTo(w / 2 - 4, -h / 2 + 2);
+        c.moveTo(-w * 0.2, -h * 0.1);
+        c.lineTo(w * 0.05, h * 0.15);
+        c.lineTo(w * 0.25, h * 0.08);
         c.stroke();
-
-        if (rng() < 0.45) {
-            c.strokeStyle = "rgba(104, 68, 36, 0.45)";
-            c.lineWidth = 1;
-            c.beginPath();
-            c.moveTo(-w / 2 + 4, -h / 2 + 2);
-            c.lineTo(w / 2 - 4, -h / 2 + 2);
-            c.moveTo(-w * 0.2, -h * 0.1);
-            c.lineTo(w * 0.05, h * 0.15);
-            c.lineTo(w * 0.25, h * 0.08);
-            c.stroke();
-        }
-
-        if (rng() < 0.45) {
-            c.strokeStyle = "rgba(104, 68, 36, 0.45)";
-            c.lineWidth = 1;
-            c.beginPath();
-            c.moveTo(-w / 2 + 4, -h / 2 + 2);
-            c.lineTo(w / 2 - 4, -h / 2 + 2);
-            c.moveTo(-w * 0.2, -h * 0.1);
-            c.lineTo(w * 0.05, h * 0.15);
-            c.lineTo(w * 0.25, h * 0.08);
-            c.stroke();
-        }
-
-        if (rng() < 0.45) {
-            c.strokeStyle = "rgba(104, 68, 36, 0.45)";
-            c.lineWidth = 1;
-            c.beginPath();
-            c.moveTo(-w / 2 + 4, -h / 2 + 2);
-            c.lineTo(w / 2 - 4, -h / 2 + 2);
-            c.moveTo(-w * 0.2, -h * 0.1);
-            c.lineTo(w * 0.05, h * 0.15);
-            c.lineTo(w * 0.25, h * 0.08);
-            c.stroke();
-        }
-
-        // Subtle crack
-        if (rng() < 0.45) {
-            c.strokeStyle = "rgba(104, 68, 36, 0.45)";
-            c.lineWidth = 1;
-            c.beginPath();
-            c.moveTo(-w * 0.2, -h * 0.1);
-            c.lineTo(w * 0.05, h * 0.15);
-            c.lineTo(w * 0.25, h * 0.08);
-            c.stroke();
-        }
-
-        c.strokeStyle = "rgba(116, 74, 38, 0.45)";
-        c.lineWidth = 1;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(116, 74, 38, 0.45)";
-        c.lineWidth = 1;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(116, 74, 38, 0.45)";
-        c.lineWidth = 1;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.stroke();
-        c.restore();
-        c.strokeStyle = "rgba(116, 74, 38, 0.45)";
-        c.lineWidth = 1;
-        roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-        c.stroke();
-        c.restore();
     }
 
-    function drawStoneTrail(c, points, rng, spacing = 34, jitter = 12) {
-        // Compacted sand bed
-        c.save();
+    if (rng() < 0.45) {
+        c.strokeStyle = "rgba(104, 68, 36, 0.45)";
+        c.lineWidth = 1;
         c.beginPath();
-        c.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-            c.lineTo(points[i].x, points[i].y);
-        }
-        c.strokeStyle = "rgba(176, 118, 52, 0.42)";
-        c.lineWidth = 54;
-        c.lineCap = "round";
-        c.lineJoin = "round";
+        c.moveTo(-w / 2 + 4, -h / 2 + 2);
+        c.lineTo(w / 2 - 4, -h / 2 + 2);
+        c.moveTo(-w * 0.2, -h * 0.1);
+        c.lineTo(w * 0.05, h * 0.15);
+        c.lineTo(w * 0.25, h * 0.08);
         c.stroke();
-        c.restore();
-        c.save();
-        c.beginPath();
-        c.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-            c.lineTo(points[i].x, points[i].y);
-        }
-        c.strokeStyle = "rgba(176, 118, 52, 0.42)";
-        c.lineWidth = 54;
-        c.lineCap = "round";
-        c.lineJoin = "round";
-        c.stroke();
-        c.restore();
-        c.save();
-        c.beginPath();
-        c.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-            c.lineTo(points[i].x, points[i].y);
-        }
-        c.strokeStyle = "rgba(176, 118, 52, 0.42)";
-        c.lineWidth = 54;
-        c.lineCap = "round";
-        c.lineJoin = "round";
-        c.stroke();
-        c.restore();
-        c.save();
-        c.beginPath();
-        c.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-            c.lineTo(points[i].x, points[i].y);
-        }
-        c.strokeStyle = "rgba(176, 118, 52, 0.42)";
-        c.lineWidth = 54;
-        c.lineCap = "round";
-        c.lineJoin = "round";
-        c.stroke();
-        c.restore();
+    }
 
+    if (rng() < 0.45) {
+        c.strokeStyle = "rgba(104, 68, 36, 0.45)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(-w / 2 + 4, -h / 2 + 2);
+        c.lineTo(w / 2 - 4, -h / 2 + 2);
+        c.moveTo(-w * 0.2, -h * 0.1);
+        c.lineTo(w * 0.05, h * 0.15);
+        c.lineTo(w * 0.25, h * 0.08);
+        c.stroke();
+    }
+
+    // Subtle crack
+    if (rng() < 0.45) {
+        c.strokeStyle = "rgba(104, 68, 36, 0.45)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(-w * 0.2, -h * 0.1);
+        c.lineTo(w * 0.05, h * 0.15);
+        c.lineTo(w * 0.25, h * 0.08);
+        c.stroke();
+    }
+
+    c.strokeStyle = "rgba(116, 74, 38, 0.45)";
+    c.lineWidth = 1;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(116, 74, 38, 0.45)";
+    c.lineWidth = 1;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(116, 74, 38, 0.45)";
+    c.lineWidth = 1;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = "rgba(116, 74, 38, 0.45)";
+    c.lineWidth = 1;
+    roundRectPath(c, -w / 2, -h / 2, w, h, 5);
+    c.stroke();
+    c.restore();
+}
+
+function drawStoneTrail(c, points, rng, spacing = 34, jitter = 12) {
+    // Compacted sand bed
+    c.save();
+    c.beginPath();
+    c.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        c.lineTo(points[i].x, points[i].y);
+    }
+    c.strokeStyle = "rgba(176, 118, 52, 0.42)";
+    c.lineWidth = 54;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke();
+    c.restore();
+    c.save();
+    c.beginPath();
+    c.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        c.lineTo(points[i].x, points[i].y);
+    }
+    c.strokeStyle = "rgba(176, 118, 52, 0.42)";
+    c.lineWidth = 54;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke();
+    c.restore();
+    c.save();
+    c.beginPath();
+    c.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        c.lineTo(points[i].x, points[i].y);
+    }
+    c.strokeStyle = "rgba(176, 118, 52, 0.42)";
+    c.lineWidth = 54;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke();
+    c.restore();
+    c.save();
+    c.beginPath();
+    c.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        c.lineTo(points[i].x, points[i].y);
+    }
+    c.strokeStyle = "rgba(176, 118, 52, 0.42)";
+    c.lineWidth = 54;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke();
+    c.restore();
+
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i];
+        const b = points[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.floor(dist / spacing));
+        for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const px = a.x + dx * t + (rng() - 0.5) * jitter;
+            const py = a.y + dy * t + (rng() - 0.5) * jitter;
+            const w = 22 + rng() * 14;
+            const h = 15 + rng() * 10;
+            const ang = (rng() - 0.5) * 0.4;
+            drawFlagstone(c, px, py, w, h, ang, rng);
+        }
         for (let i = 0; i < points.length - 1; i++) {
             const a = points[i];
             const b = points[i + 1];
@@ -1672,74 +1794,71 @@ function updateHiddenRelic(dt) {
                 const ang = (rng() - 0.5) * 0.4;
                 drawFlagstone(c, px, py, w, h, ang, rng);
             }
-            for (let i = 0; i < points.length - 1; i++) {
-                const a = points[i];
-                const b = points[i + 1];
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const dist = Math.hypot(dx, dy);
-                const steps = Math.max(1, Math.floor(dist / spacing));
-                for (let s = 0; s <= steps; s++) {
-                    const t = s / steps;
-                    const px = a.x + dx * t + (rng() - 0.5) * jitter;
-                    const py = a.y + dy * t + (rng() - 0.5) * jitter;
-                    const w = 22 + rng() * 14;
-                    const h = 15 + rng() * 10;
-                    const ang = (rng() - 0.5) * 0.4;
-                    drawFlagstone(c, px, py, w, h, ang, rng);
-                }
-            }
-            for (let i = 0; i < points.length - 1; i++) {
-                const a = points[i];
-                const b = points[i + 1];
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const dist = Math.hypot(dx, dy);
-                const steps = Math.max(1, Math.floor(dist / spacing));
-                for (let s = 0; s <= steps; s++) {
-                    const t = s / steps;
-                    const px = a.x + dx * t + (rng() - 0.5) * jitter;
-                    const py = a.y + dy * t + (rng() - 0.5) * jitter;
-                    const w = 22 + rng() * 14;
-                    const h = 15 + rng() * 10;
-                    const ang = (rng() - 0.5) * 0.4;
-                    drawFlagstone(c, px, py, w, h, ang, rng);
-                }
-            }
-            for (let i = 0; i < points.length - 1; i++) {
-                const a = points[i];
-                const b = points[i + 1];
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const dist = Math.hypot(dx, dy);
-                const steps = Math.max(1, Math.floor(dist / spacing));
-                for (let s = 0; s <= steps; s++) {
-                    const t = s / steps;
-                    const px = a.x + dx * t + (rng() - 0.5) * jitter;
-                    const py = a.y + dy * t + (rng() - 0.5) * jitter;
-                    const w = 22 + rng() * 14;
-                    const h = 15 + rng() * 10;
-                    const ang = (rng() - 0.5) * 0.4;
-                    drawFlagstone(c, px, py, w, h, ang, rng);
-                }
+        }
+        for (let i = 0; i < points.length - 1; i++) {
+            const a = points[i];
+            const b = points[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.max(1, Math.floor(dist / spacing));
+            for (let s = 0; s <= steps; s++) {
+                const t = s / steps;
+                const px = a.x + dx * t + (rng() - 0.5) * jitter;
+                const py = a.y + dy * t + (rng() - 0.5) * jitter;
+                const w = 22 + rng() * 14;
+                const h = 15 + rng() * 10;
+                const ang = (rng() - 0.5) * 0.4;
+                drawFlagstone(c, px, py, w, h, ang, rng);
             }
         }
+        for (let i = 0; i < points.length - 1; i++) {
+            const a = points[i];
+            const b = points[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.max(1, Math.floor(dist / spacing));
+            for (let s = 0; s <= steps; s++) {
+                const t = s / steps;
+                const px = a.x + dx * t + (rng() - 0.5) * jitter;
+                const py = a.y + dy * t + (rng() - 0.5) * jitter;
+                const w = 22 + rng() * 14;
+                const h = 15 + rng() * 10;
+                const ang = (rng() - 0.5) * 0.4;
+                drawFlagstone(c, px, py, w, h, ang, rng);
+            }
+        }
+    }
 
+    function drawRockyPathway(c, rng) {
+        // Main path from bottom entrance up to central plaza and Sun Temple
+        drawStoneTrail(
+            c,
+            [
+                { x: 478, y: 542 },
+                { x: 478, y: 455 },
+                { x: 480, y: 316 },
+                { x: 480, y: 175 },
+            ],
+            rng,
+            30,
+            14
+        );
+        // Main path from southern entrance up to central plaza and Sun Temple
+        drawStoneTrail(
+            c,
+            [
+                { x: 478, y: 542 },
+                { x: 478, y: 455 },
+                { x: 480, y: 316 },
+                { x: 480, y: 175 },
+            ],
+            rng,
+            30,
+            14
+        );
         function drawRockyPathway(c, rng) {
-            // Main path from bottom entrance up to central plaza and Sun Temple
-            drawStoneTrail(
-                c,
-                [
-                    { x: 478, y: 542 },
-                    { x: 478, y: 455 },
-                    { x: 480, y: 316 },
-                    { x: 480, y: 175 },
-                ],
-                rng,
-                30,
-                14
-            );
-            // Main path from southern entrance up to central plaza and Sun Temple
             drawStoneTrail(
                 c,
                 [
@@ -1765,143 +1884,118 @@ function updateHiddenRelic(dt) {
                     30,
                     14
                 );
-                function drawRockyPathway(c, rng) {
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 478, y: 542 },
-                            { x: 478, y: 455 },
-                            { x: 480, y: 316 },
-                            { x: 480, y: 175 },
-                        ],
-                        rng,
-                        30,
-                        14
-                    );
 
-                    // West path branching to the Ancient Obelisk Shrine
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 330, y: 326 },
-                            { x: 205, y: 270 },
-                            { x: 158, y: 205 },
-                        ],
-                        rng,
-                        32,
-                        14
-                    );
-                    // West path branching to the Ancient Obelisk Shrine
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 330, y: 326 },
-                            { x: 205, y: 270 },
-                            { x: 158, y: 205 },
-                        ],
-                        rng,
-                        32,
-                        14
-                    );
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 330, y: 326 },
-                            { x: 205, y: 270 },
-                            { x: 158, y: 205 },
-                        ],
-                        rng,
-                        32,
-                        14
-                    );
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 330, y: 326 },
-                            { x: 205, y: 270 },
-                            { x: 158, y: 205 },
-                        ],
-                        rng,
-                        32,
-                        14
-                    );
+                // West path branching to the Ancient Obelisk Shrine
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 330, y: 326 },
+                        { x: 205, y: 270 },
+                        { x: 158, y: 205 },
+                    ],
+                    rng,
+                    32,
+                    14
+                );
+                // West path branching to the Ancient Obelisk Shrine
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 330, y: 326 },
+                        { x: 205, y: 270 },
+                        { x: 158, y: 205 },
+                    ],
+                    rng,
+                    32,
+                    14
+                );
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 330, y: 326 },
+                        { x: 205, y: 270 },
+                        { x: 158, y: 205 },
+                    ],
+                    rng,
+                    32,
+                    14
+                );
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 330, y: 326 },
+                        { x: 205, y: 270 },
+                        { x: 158, y: 205 },
+                    ],
+                    rng,
+                    32,
+                    14
+                );
 
-                    // East path winding toward the Ruined Pillars & Oasis
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 635, y: 318 },
-                            { x: 750, y: 365 },
-                        ],
-                        rng,
-                        34,
-                        14
-                    );
-                    // East path winding toward the Ruined Pillars & Oasis
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 635, y: 318 },
-                            { x: 750, y: 365 },
-                        ],
-                        rng,
-                        34,
-                        14
-                    );
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 635, y: 318 },
-                            { x: 750, y: 365 },
-                        ],
-                        rng,
-                        34,
-                        14
-                    );
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 480, y: 316 },
-                            { x: 635, y: 318 },
-                            { x: 750, y: 365 },
-                        ],
-                        rng,
-                        34,
-                        14
-                    );
+                // East path winding toward the Ruined Pillars & Oasis
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 635, y: 318 },
+                        { x: 750, y: 365 },
+                    ],
+                    rng,
+                    34,
+                    14
+                );
+                // East path winding toward the Ruined Pillars & Oasis
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 635, y: 318 },
+                        { x: 750, y: 365 },
+                    ],
+                    rng,
+                    34,
+                    14
+                );
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 635, y: 318 },
+                        { x: 750, y: 365 },
+                    ],
+                    rng,
+                    34,
+                    14
+                );
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 480, y: 316 },
+                        { x: 635, y: 318 },
+                        { x: 750, y: 365 },
+                    ],
+                    rng,
+                    34,
+                    14
+                );
 
-                    // Upper diagonal spur from west ruins toward the main temple
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 205, y: 230 },
-                            { x: 335, y: 200 },
-                            { x: 455, y: 192 },
-                        ],
-                        rng,
-                        36,
-                        10
-                    );
-                    // Upper diagonal spur from west ruins toward the main temple
-                    drawStoneTrail(
-                        c,
-                        [
-                            { x: 205, y: 230 },
-                            { x: 335, y: 200 },
-                            { x: 455, y: 192 },
-                        ],
-                        rng,
-                        36,
-                        10
-                    );
-                }
+                // Upper diagonal spur from west ruins toward the main temple
+                drawStoneTrail(
+                    c,
+                    [
+                        { x: 205, y: 230 },
+                        { x: 335, y: 200 },
+                        { x: 455, y: 192 },
+                    ],
+                    rng,
+                    36,
+                    10
+                );
+                // Upper diagonal spur from west ruins toward the main temple
                 drawStoneTrail(
                     c,
                     [
@@ -1926,11 +2020,27 @@ function updateHiddenRelic(dt) {
                 10
             );
         }
+        drawStoneTrail(
+            c,
+            [
+                { x: 205, y: 230 },
+                { x: 335, y: 200 },
+                { x: 455, y: 192 },
+            ],
+            rng,
+            36,
+            10
+        );
+    }
 
+    function drawCentralCourtyard(c, cx, cy, rng) {
+        c.save();
+        c.translate(cx, cy);
+        c.scale(1.25, 0.78);
+        c.save();
+        c.translate(cx, cy);
+        c.scale(1.25, 0.78);
         function drawCentralCourtyard(c, cx, cy, rng) {
-            c.save();
-            c.translate(cx, cy);
-            c.scale(1.25, 0.78);
             c.save();
             c.translate(cx, cy);
             c.scale(1.25, 0.78);
@@ -1938,453 +2048,460 @@ function updateHiddenRelic(dt) {
                 c.save();
                 c.translate(cx, cy);
                 c.scale(1.25, 0.78);
-                function drawCentralCourtyard(c, cx, cy, rng) {
-                    c.save();
-                    c.translate(cx, cy);
-                    c.scale(1.25, 0.78);
 
-                    // Outer sunken stone ring shadow
-                    c.fillStyle = "rgba(96, 56, 22, 0.36)";
-                    c.beginPath();
-                    c.arc(2, 4, 86, 0, Math.PI * 2);
-                    c.fill();
-                    c.fillStyle = "rgba(96, 56, 22, 0.36)";
-                    c.beginPath();
-                    c.arc(2, 4, 86, 0, Math.PI * 2);
-                    c.fill();
-                    c.fillStyle = "rgba(96, 56, 22, 0.36)";
-                    c.beginPath();
-                    c.arc(2, 4, 86, 0, Math.PI * 2);
-                    c.fill();
-                    c.fillStyle = "rgba(96, 56, 22, 0.36)";
-                    c.beginPath();
-                    c.arc(2, 4, 86, 0, Math.PI * 2);
-                    c.fill();
+                // Outer sunken stone ring shadow
+                c.fillStyle = "rgba(96, 56, 22, 0.36)";
+                c.beginPath();
+                c.arc(2, 4, 86, 0, Math.PI * 2);
+                c.fill();
+                c.fillStyle = "rgba(96, 56, 22, 0.36)";
+                c.beginPath();
+                c.arc(2, 4, 86, 0, Math.PI * 2);
+                c.fill();
+                c.fillStyle = "rgba(96, 56, 22, 0.36)";
+                c.beginPath();
+                c.arc(2, 4, 86, 0, Math.PI * 2);
+                c.fill();
+                c.fillStyle = "rgba(96, 56, 22, 0.36)";
+                c.beginPath();
+                c.arc(2, 4, 86, 0, Math.PI * 2);
+                c.fill();
 
-                    // Sandstone plaza floor
-                    const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
-                    plazaGrad.addColorStop(0, "#dfbe89");
-                    plazaGrad.addColorStop(0.75, "#c9a06a");
-                    plazaGrad.addColorStop(1, "#a77c48");
-                    c.fillStyle = plazaGrad;
-                    c.beginPath();
-                    c.arc(0, 0, 82, 0, Math.PI * 2);
-                    c.fill();
-                    const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
-                    plazaGrad.addColorStop(0, "#dfbe89");
-                    plazaGrad.addColorStop(0.75, "#c9a06a");
-                    plazaGrad.addColorStop(1, "#a77c48");
-                    c.fillStyle = plazaGrad;
-                    c.beginPath();
-                    c.arc(0, 0, 82, 0, Math.PI * 2);
-                    c.fill();
-                    const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
-                    plazaGrad.addColorStop(0, "#dfbe89");
-                    plazaGrad.addColorStop(0.75, "#c9a06a");
-                    plazaGrad.addColorStop(1, "#a77c48");
-                    c.fillStyle = plazaGrad;
-                    c.beginPath();
-                    c.arc(0, 0, 82, 0, Math.PI * 2);
-                    c.fill();
-                    const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
-                    plazaGrad.addColorStop(0, "#dfbe89");
-                    plazaGrad.addColorStop(0.75, "#c9a06a");
-                    plazaGrad.addColorStop(1, "#a77c48");
-                    c.fillStyle = plazaGrad;
-                    c.beginPath();
-                    c.arc(0, 0, 82, 0, Math.PI * 2);
-                    c.fill();
+                // Sandstone plaza floor
+                const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
+                plazaGrad.addColorStop(0, "#dfbe89");
+                plazaGrad.addColorStop(0.75, "#c9a06a");
+                plazaGrad.addColorStop(1, "#a77c48");
+                c.fillStyle = plazaGrad;
+                c.beginPath();
+                c.arc(0, 0, 82, 0, Math.PI * 2);
+                c.fill();
+                const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
+                plazaGrad.addColorStop(0, "#dfbe89");
+                plazaGrad.addColorStop(0.75, "#c9a06a");
+                plazaGrad.addColorStop(1, "#a77c48");
+                c.fillStyle = plazaGrad;
+                c.beginPath();
+                c.arc(0, 0, 82, 0, Math.PI * 2);
+                c.fill();
+                const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
+                plazaGrad.addColorStop(0, "#dfbe89");
+                plazaGrad.addColorStop(0.75, "#c9a06a");
+                plazaGrad.addColorStop(1, "#a77c48");
+                c.fillStyle = plazaGrad;
+                c.beginPath();
+                c.arc(0, 0, 82, 0, Math.PI * 2);
+                c.fill();
+                const plazaGrad = c.createRadialGradient(-18, -18, 10, 0, 0, 84);
+                plazaGrad.addColorStop(0, "#dfbe89");
+                plazaGrad.addColorStop(0.75, "#c9a06a");
+                plazaGrad.addColorStop(1, "#a77c48");
+                c.fillStyle = plazaGrad;
+                c.beginPath();
+                c.arc(0, 0, 82, 0, Math.PI * 2);
+                c.fill();
 
-                    // Carved sun-ring mosaic bands
-                    c.strokeStyle = "#8a5f32";
-                    c.lineWidth = 3;
-                    c.beginPath();
-                    c.arc(0, 0, 74, 0, Math.PI * 2);
-                    c.stroke();
-                    c.strokeStyle = "#8a5f32";
-                    c.lineWidth = 3;
-                    c.beginPath();
-                    c.arc(0, 0, 74, 0, Math.PI * 2);
-                    c.stroke();
-                    c.strokeStyle = "#8a5f32";
-                    c.lineWidth = 3;
-                    c.beginPath();
-                    c.arc(0, 0, 74, 0, Math.PI * 2);
-                    c.stroke();
-                    c.strokeStyle = "#8a5f32";
-                    c.lineWidth = 3;
-                    c.beginPath();
-                    c.arc(0, 0, 74, 0, Math.PI * 2);
-                    c.stroke();
+                // Carved sun-ring mosaic bands
+                c.strokeStyle = "#8a5f32";
+                c.lineWidth = 3;
+                c.beginPath();
+                c.arc(0, 0, 74, 0, Math.PI * 2);
+                c.stroke();
+                c.strokeStyle = "#8a5f32";
+                c.lineWidth = 3;
+                c.beginPath();
+                c.arc(0, 0, 74, 0, Math.PI * 2);
+                c.stroke();
+                c.strokeStyle = "#8a5f32";
+                c.lineWidth = 3;
+                c.beginPath();
+                c.arc(0, 0, 74, 0, Math.PI * 2);
+                c.stroke();
+                c.strokeStyle = "#8a5f32";
+                c.lineWidth = 3;
+                c.beginPath();
+                c.arc(0, 0, 74, 0, Math.PI * 2);
+                c.stroke();
 
-                    c.strokeStyle = "rgba(52, 178, 168, 0.55)";
-                    c.lineWidth = 3.5;
-                    c.strokeStyle = "rgba(52, 178, 168, 0.55)";
-                    c.lineWidth = 3.5;
+                c.strokeStyle = "rgba(52, 178, 168, 0.55)";
+                c.lineWidth = 3.5;
+                c.strokeStyle = "rgba(52, 178, 168, 0.55)";
+                c.lineWidth = 3.5;
+                c.beginPath();
+                c.arc(0, 0, 52, 0, Math.PI * 2);
+                c.stroke();
+                c.strokeStyle = "rgba(52, 178, 168, 0.55)";
+                c.lineWidth = 3.5;
+                c.beginPath();
+                c.arc(0, 0, 52, 0, Math.PI * 2);
+                c.stroke();
+                c.strokeStyle = "rgba(52, 178, 168, 0.55)";
+                c.lineWidth = 3.5;
+                c.beginPath();
+                c.arc(0, 0, 52, 0, Math.PI * 2);
+                c.stroke();
+
+                for (let i = 0; i < 8; i++) {
+                    const a = (i * Math.PI) / 4;
                     c.beginPath();
                     c.arc(0, 0, 52, 0, Math.PI * 2);
+                    c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+                    c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
+                    c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
+                    c.lineWidth = 2;
                     c.stroke();
-                    c.strokeStyle = "rgba(52, 178, 168, 0.55)";
-                    c.lineWidth = 3.5;
+                }
+                for (let i = 0; i < 8; i++) {
+                    const a = (i * Math.PI) / 4;
                     c.beginPath();
-                    c.arc(0, 0, 52, 0, Math.PI * 2);
+                    c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+                    c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
+                    c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
+                    c.lineWidth = 2;
                     c.stroke();
-                    c.strokeStyle = "rgba(52, 178, 168, 0.55)";
-                    c.lineWidth = 3.5;
+                }
+                for (let i = 0; i < 8; i++) {
+                    const a = (i * Math.PI) / 4;
                     c.beginPath();
-                    c.arc(0, 0, 52, 0, Math.PI * 2);
+                    c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+                    c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
+                    c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
+                    c.lineWidth = 2;
                     c.stroke();
+                }
 
-                    for (let i = 0; i < 8; i++) {
-                        const a = (i * Math.PI) / 4;
-                        c.beginPath();
-                        c.arc(0, 0, 52, 0, Math.PI * 2);
-                        c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
-                        c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
-                        c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
-                        c.lineWidth = 2;
-                        c.stroke();
-                    }
-                    for (let i = 0; i < 8; i++) {
-                        const a = (i * Math.PI) / 4;
-                        c.beginPath();
-                        c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
-                        c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
-                        c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
-                        c.lineWidth = 2;
-                        c.stroke();
-                    }
-                    for (let i = 0; i < 8; i++) {
-                        const a = (i * Math.PI) / 4;
-                        c.beginPath();
-                        c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
-                        c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
-                        c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
-                        c.lineWidth = 2;
-                        c.stroke();
-                    }
+                // Eight compass / sun rays
+                for (let i = 0; i < 8; i++) {
+                    const a = (i * Math.PI) / 4;
+                    c.beginPath();
+                    c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+                    c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
+                    c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
+                    c.lineWidth = 2;
+                    c.stroke();
+                }
+                c.fillStyle = "#d99f42";
+                c.beginPath();
+                c.arc(0, 0, 18, 0, Math.PI * 2);
+                c.fill();
+                c.strokeStyle = "#6f4920";
+                c.lineWidth = 2;
+                c.stroke();
+                c.fillStyle = "#d99f42";
+                c.beginPath();
+                c.arc(0, 0, 18, 0, Math.PI * 2);
+                c.fill();
+                c.strokeStyle = "#6f4920";
+                c.lineWidth = 2;
+                c.stroke();
+                c.fillStyle = "#d99f42";
+                c.beginPath();
+                c.arc(0, 0, 18, 0, Math.PI * 2);
+                c.fill();
+                c.strokeStyle = "#6f4920";
+                c.lineWidth = 2;
+                c.stroke();
 
-                    // Eight compass / sun rays
-                    for (let i = 0; i < 8; i++) {
-                        const a = (i * Math.PI) / 4;
-                        c.beginPath();
-                        c.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
-                        c.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
-                        c.strokeStyle = i % 2 === 0 ? "rgba(116, 76, 36, 0.5)" : "rgba(116, 76, 36, 0.28)";
-                        c.lineWidth = 2;
-                        c.stroke();
-                    }
-                    c.fillStyle = "#d99f42";
+                // Central carved sun disc
+                c.fillStyle = "#d99f42";
+                for (let i = 0; i < 6; i++) {
+                    const a = rng() * Math.PI * 2;
+                    const dx = Math.cos(a) * 66;
+                    const dy = Math.sin(a) * 66;
+                    c.fillStyle = "rgba(232, 180, 96, 0.58)";
                     c.beginPath();
                     c.arc(0, 0, 18, 0, Math.PI * 2);
+                    c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
                     c.fill();
                     c.strokeStyle = "#6f4920";
                     c.lineWidth = 2;
                     c.stroke();
-                    c.fillStyle = "#d99f42";
+                }
+                for (let i = 0; i < 6; i++) {
+                    const a = rng() * Math.PI * 2;
+                    const dx = Math.cos(a) * 66;
+                    const dy = Math.sin(a) * 66;
+                    c.fillStyle = "rgba(232, 180, 96, 0.58)";
                     c.beginPath();
-                    c.arc(0, 0, 18, 0, Math.PI * 2);
+                    c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
                     c.fill();
-                    c.strokeStyle = "#6f4920";
-                    c.lineWidth = 2;
-                    c.stroke();
-                    c.fillStyle = "#d99f42";
+                }
+                for (let i = 0; i < 6; i++) {
+                    const a = rng() * Math.PI * 2;
+                    const dx = Math.cos(a) * 66;
+                    const dy = Math.sin(a) * 66;
+                    c.fillStyle = "rgba(232, 180, 96, 0.58)";
                     c.beginPath();
-                    c.arc(0, 0, 18, 0, Math.PI * 2);
+                    c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
                     c.fill();
-                    c.strokeStyle = "#6f4920";
-                    c.lineWidth = 2;
-                    c.stroke();
+                }
 
-                    // Central carved sun disc
-                    c.fillStyle = "#d99f42";
-                    for (let i = 0; i < 6; i++) {
-                        const a = rng() * Math.PI * 2;
-                        const dx = Math.cos(a) * 66;
-                        const dy = Math.sin(a) * 66;
-                        c.fillStyle = "rgba(232, 180, 96, 0.58)";
-                        c.beginPath();
-                        c.arc(0, 0, 18, 0, Math.PI * 2);
-                        c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
-                        c.fill();
-                        c.strokeStyle = "#6f4920";
-                        c.lineWidth = 2;
-                        c.stroke();
-                    }
-                    for (let i = 0; i < 6; i++) {
-                        const a = rng() * Math.PI * 2;
-                        const dx = Math.cos(a) * 66;
-                        const dy = Math.sin(a) * 66;
-                        c.fillStyle = "rgba(232, 180, 96, 0.58)";
-                        c.beginPath();
-                        c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
-                        c.fill();
-                    }
-                    for (let i = 0; i < 6; i++) {
-                        const a = rng() * Math.PI * 2;
-                        const dx = Math.cos(a) * 66;
-                        const dy = Math.sin(a) * 66;
-                        c.fillStyle = "rgba(232, 180, 96, 0.58)";
-                        c.beginPath();
-                        c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
-                        c.fill();
-                    }
-
-                    // Weathered sand drift encroaching on the edges
-                    for (let i = 0; i < 6; i++) {
-                        const a = rng() * Math.PI * 2;
-                        const dx = Math.cos(a) * 66;
-                        const dy = Math.sin(a) * 66;
-                        c.fillStyle = "rgba(232, 180, 96, 0.58)";
-                        c.beginPath();
-                        c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
-                        c.fill();
-                    }
-                    c.restore();
+                // Weathered sand drift encroaching on the edges
+                for (let i = 0; i < 6; i++) {
+                    const a = rng() * Math.PI * 2;
+                    const dx = Math.cos(a) * 66;
+                    const dy = Math.sin(a) * 66;
+                    c.fillStyle = "rgba(232, 180, 96, 0.58)";
+                    c.beginPath();
+                    c.arc(dx, dy, 16 + rng() * 14, 0, Math.PI * 2);
+                    c.fill();
                 }
                 c.restore();
             }
-
-            c.restore();
             c.restore();
         }
-        // ---------------------------------------------------------------------------
-        // Architecture, Ruins, Plants & Rocks Builders
-        // ---------------------------------------------------------------------------
-        // ---------------------------------------------------------------------------
-        // Architecture, Ruins, Plants & Rocks Builders
-        // ---------------------------------------------------------------------------
 
-        // ---------------------------------------------------------------------------
-        // Architecture, Ruins, Plants & Rocks Builders
-        // ---------------------------------------------------------------------------
-        function addSolid(x, y, w, h) {
-            solids.push({ x, y, w, h });
-        }
-        function addSolid(x, y, w, h, type = "obstacle") {
-            solids.push({ x, y, w, h, type });
-        }
+        c.restore();
+        c.restore();
+    }
+    // ---------------------------------------------------------------------------
+    // Architecture, Ruins, Plants & Rocks Builders
+    // ---------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------
+    // Architecture, Ruins, Plants & Rocks Builders
+    // ---------------------------------------------------------------------------
 
-        function addSolid(x, y, w, h) {
-            solids.push({ x, y, w, h });
-            solids.push({ x, y, w, h });
-        }
+    // ---------------------------------------------------------------------------
+    // Architecture, Ruins, Plants & Rocks Builders
+    // ---------------------------------------------------------------------------
+    function addSolid(x, y, w, h) {
+        solids.push({ x, y, w, h });
+    }
+    function addSolid(x, y, w, h, type = "obstacle") {
+        solids.push({ x, y, w, h, type });
+    }
+
+    function addSolid(x, y, w, h) {
+        solids.push({ x, y, w, h });
+        solids.push({ x, y, w, h });
+    }
+    function addTemple() {
+        const tx = 350;
+        const ty = 16;
+        const tw = 260;
+        const th = 148;
         function addTemple() {
             const tx = 350;
             const ty = 16;
             const tw = 260;
             const th = 148;
+
             function addTemple() {
                 const tx = 350;
                 const ty = 16;
                 const tw = 260;
                 const th = 148;
+                const tx = 350;
+                const ty = 16;
+                const tw = 260;
+                const th = 148;
+                addSolid(tx + 12, ty + 20, tw - 24, th - 36);
+                addSolid(tx + 12, ty + 20, tw - 24, th - 36, "temple");
 
-                function addTemple() {
-                    const tx = 350;
-                    const ty = 16;
-                    const tw = 260;
-                    const th = 148;
-                    const tx = 350;
-                    const ty = 16;
-                    const tw = 260;
-                    const th = 148;
-                    addSolid(tx + 12, ty + 20, tw - 24, th - 36);
-                    addSolid(tx + 12, ty + 20, tw - 24, th - 36, "temple");
+                // Solid upper temple body (leaves entrance steps walkable)
+                addSolid(tx + 12, ty + 20, tw - 24, th - 36);
+                addSolid(tx + 12, ty + 20, tw - 24, th - 36);
+                braziers.push({ x: 432, y: 158 });
+                braziers.push({ x: 528, y: 158 });
+                braziers.push({ x: 432, y: 158 });
+                braziers.push({ x: 528, y: 158 });
+                addSolid(422, 148, 20, 14, "brazier");
+                addSolid(518, 148, 20, 14, "brazier");
 
-                    // Solid upper temple body (leaves entrance steps walkable)
-                    addSolid(tx + 12, ty + 20, tw - 24, th - 36);
-                    addSolid(tx + 12, ty + 20, tw - 24, th - 36);
-                    braziers.push({ x: 432, y: 158 });
-                    braziers.push({ x: 528, y: 158 });
-                    braziers.push({ x: 432, y: 158 });
-                    braziers.push({ x: 528, y: 158 });
-                    addSolid(422, 148, 20, 14, "brazier");
-                    addSolid(518, 148, 20, 14, "brazier");
+                // Two side braziers flanking the temple doorway
+                braziers.push({ x: 432, y: 158 });
+                braziers.push({ x: 528, y: 158 });
+                braziers.push({ x: 432, y: 158 });
+                braziers.push({ x: 528, y: 158 });
+                renderables.push({
+                    sortY: ty + th - 6,
+                    draw(c, time) {
+                        c.fillStyle = "rgba(88, 48, 18, 0.38)";
+                        roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
+                        c.fill();
+                        renderables.push({
+                            sortY: ty + th - 6,
+                            draw(c, time) {
+                                c.fillStyle = "rgba(88, 48, 18, 0.38)";
+                                roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
+                                c.fill();
 
-                    // Two side braziers flanking the temple doorway
-                    braziers.push({ x: 432, y: 158 });
-                    braziers.push({ x: 528, y: 158 });
-                    braziers.push({ x: 432, y: 158 });
-                    braziers.push({ x: 528, y: 158 });
-                    renderables.push({
-                        sortY: ty + th - 6,
-                        draw(c, time) {
-                            c.fillStyle = "rgba(88, 48, 18, 0.38)";
-                            roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
-                            c.fill();
-                            renderables.push({
-                                sortY: ty + th - 6,
-                                draw(c, time) {
-                                    c.fillStyle = "rgba(88, 48, 18, 0.38)";
-                                    roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
-                                    c.fill();
+                                renderables.push({
+                                    sortY: ty + th - 6,
+                                    draw(c, time) {
+                                        // Wide cast shadow
+                                        c.fillStyle = "rgba(88, 48, 18, 0.38)";
+                                        roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
+                                        c.fill();
+                                        renderables.push({
+                                            sortY: ty + th - 6,
+                                            draw(c, time) {
+                                                c.fillStyle = "rgba(88, 48, 18, 0.38)";
+                                                roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
+                                                c.fill();
+                                                c.fillStyle = "#b5854f";
+                                                roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
+                                                c.fill();
+                                                c.strokeStyle = "#6e4924";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                c.fillStyle = "#b5854f";
+                                                roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
+                                                c.fill();
+                                                c.strokeStyle = "#6e4924";
+                                                c.lineWidth = 2;
+                                                c.stroke();
 
-                                    renderables.push({
-                                        sortY: ty + th - 6,
-                                        draw(c, time) {
-                                            // Wide cast shadow
-                                            c.fillStyle = "rgba(88, 48, 18, 0.38)";
-                                            roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
-                                            c.fill();
-                                            renderables.push({
-                                                sortY: ty + th - 6,
-                                                draw(c, time) {
-                                                    c.fillStyle = "rgba(88, 48, 18, 0.38)";
-                                                    roundRectPath(c, tx - 14, ty + 24, tw + 34, th + 4, 10);
-                                                    c.fill();
-                                                    c.fillStyle = "#b5854f";
-                                                    roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6e4924";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    c.fillStyle = "#b5854f";
-                                                    roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6e4924";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
+                                                // Stepped foundation terrace
+                                                c.fillStyle = "#b5854f";
+                                                roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
+                                                c.fill();
+                                                c.strokeStyle = "#6e4924";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                c.fillStyle = "#b5854f";
+                                                roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
+                                                c.fill();
+                                                c.strokeStyle = "#6e4924";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                for (let s = 0; s < 4; s++) {
+                                                    c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
+                                                    c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                    c.strokeStyle = "rgba(96, 62, 28, 0.45)";
+                                                    c.lineWidth = 1;
+                                                    c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                }
+                                                for (let s = 0; s < 4; s++) {
+                                                    c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
+                                                    c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                    c.strokeStyle = "rgba(96, 62, 28, 0.45)";
+                                                    c.lineWidth = 1;
+                                                    c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                }
 
-                                                    // Stepped foundation terrace
-                                                    c.fillStyle = "#b5854f";
-                                                    roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6e4924";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    c.fillStyle = "#b5854f";
-                                                    roundRectPath(c, tx - 10, ty + 106, tw + 20, 44, 5);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6e4924";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    for (let s = 0; s < 4; s++) {
-                                                        c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
-                                                        c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                        c.strokeStyle = "rgba(96, 62, 28, 0.45)";
-                                                        c.lineWidth = 1;
-                                                        c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                    }
-                                                    for (let s = 0; s < 4; s++) {
-                                                        c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
-                                                        c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                        c.strokeStyle = "rgba(96, 62, 28, 0.45)";
-                                                        c.lineWidth = 1;
-                                                        c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                    }
+                                                // Staircase leading to mysterious doorway
+                                                for (let s = 0; s < 4; s++) {
+                                                    c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
+                                                    c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                    c.strokeStyle = "rgba(96, 62, 28, 0.45)";
+                                                    c.lineWidth = 1;
+                                                    c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                }
+                                                for (let s = 0; s < 4; s++) {
+                                                    c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
+                                                    c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                    c.strokeStyle = "rgba(96, 62, 28, 0.45)";
+                                                    c.lineWidth = 1;
+                                                    c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
+                                                }
+                                                const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
+                                                wallGrad.addColorStop(0, "#d7ab6e");
+                                                wallGrad.addColorStop(1, "#aa7842");
+                                                c.fillStyle = wallGrad;
+                                                roundRectPath(c, tx, ty + 26, tw, 96, 4);
+                                                c.fill();
+                                                c.strokeStyle = "#6c4622";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
+                                                wallGrad.addColorStop(0, "#d7ab6e");
+                                                wallGrad.addColorStop(1, "#aa7842");
+                                                c.fillStyle = wallGrad;
+                                                roundRectPath(c, tx, ty + 26, tw, 96, 4);
+                                                c.fill();
+                                                c.strokeStyle = "#6c4622";
+                                                c.lineWidth = 2;
+                                                c.stroke();
 
-                                                    // Staircase leading to mysterious doorway
-                                                    for (let s = 0; s < 4; s++) {
-                                                        c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
-                                                        c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                        c.strokeStyle = "rgba(96, 62, 28, 0.45)";
-                                                        c.lineWidth = 1;
-                                                        c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                    }
-                                                    for (let s = 0; s < 4; s++) {
-                                                        c.fillStyle = s % 2 === 0 ? "#e2be86" : "#cfa366";
-                                                        c.fillRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                        c.strokeStyle = "rgba(96, 62, 28, 0.45)";
-                                                        c.lineWidth = 1;
-                                                        c.strokeRect(444 - s * 4, 118 + s * 9, 72 + s * 8, 9);
-                                                    }
-                                                    const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
-                                                    wallGrad.addColorStop(0, "#d7ab6e");
-                                                    wallGrad.addColorStop(1, "#aa7842");
-                                                    c.fillStyle = wallGrad;
-                                                    roundRectPath(c, tx, ty + 26, tw, 96, 4);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6c4622";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
-                                                    wallGrad.addColorStop(0, "#d7ab6e");
-                                                    wallGrad.addColorStop(1, "#aa7842");
-                                                    c.fillStyle = wallGrad;
-                                                    roundRectPath(c, tx, ty + 26, tw, 96, 4);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6c4622";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
+                                                // Main sandstone temple wall
+                                                const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
+                                                wallGrad.addColorStop(0, "#d7ab6e");
+                                                wallGrad.addColorStop(1, "#aa7842");
+                                                c.fillStyle = wallGrad;
+                                                roundRectPath(c, tx, ty + 26, tw, 96, 4);
+                                                c.fill();
+                                                c.strokeStyle = "#6c4622";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
+                                                wallGrad.addColorStop(0, "#d7ab6e");
+                                                wallGrad.addColorStop(1, "#aa7842");
+                                                c.fillStyle = wallGrad;
+                                                roundRectPath(c, tx, ty + 26, tw, 96, 4);
+                                                c.fill();
+                                                c.strokeStyle = "#6c4622";
+                                                c.lineWidth = 2;
+                                                c.stroke();
+                                                c.fillStyle = "#e6c289";
+                                                c.fillRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.strokeStyle = "#6f4922";
+                                                c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.fillStyle = "#e6c289";
+                                                c.fillRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.strokeStyle = "#6f4922";
+                                                c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
 
-                                                    // Main sandstone temple wall
-                                                    const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
-                                                    wallGrad.addColorStop(0, "#d7ab6e");
-                                                    wallGrad.addColorStop(1, "#aa7842");
-                                                    c.fillStyle = wallGrad;
-                                                    roundRectPath(c, tx, ty + 26, tw, 96, 4);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6c4622";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    const wallGrad = c.createLinearGradient(tx, ty + 20, tx, ty + 122);
-                                                    wallGrad.addColorStop(0, "#d7ab6e");
-                                                    wallGrad.addColorStop(1, "#aa7842");
-                                                    c.fillStyle = wallGrad;
-                                                    roundRectPath(c, tx, ty + 26, tw, 96, 4);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6c4622";
-                                                    c.lineWidth = 2;
-                                                    c.stroke();
-                                                    c.fillStyle = "#e6c289";
-                                                    c.fillRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.strokeStyle = "#6f4922";
-                                                    c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.fillStyle = "#e6c289";
-                                                    c.fillRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.strokeStyle = "#6f4922";
-                                                    c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
+                                                // Upper stepped pyramid roof tier 1
+                                                c.fillStyle = "#e6c289";
+                                                c.fillRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.strokeStyle = "#6f4922";
+                                                c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.fillStyle = "#e6c289";
+                                                c.fillRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.strokeStyle = "#6f4922";
+                                                c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
+                                                c.fillStyle = "#efd09b";
+                                                c.fillRect(tx + 28, ty, tw - 56, 20);
+                                                c.strokeRect(tx + 28, ty, tw - 56, 20);
+                                                c.fillStyle = "#efd09b";
+                                                c.fillRect(tx + 28, ty, tw - 56, 20);
+                                                c.strokeRect(tx + 28, ty, tw - 56, 20);
 
-                                                    // Upper stepped pyramid roof tier 1
-                                                    c.fillStyle = "#e6c289";
-                                                    c.fillRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.strokeStyle = "#6f4922";
-                                                    c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.fillStyle = "#e6c289";
-                                                    c.fillRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.strokeStyle = "#6f4922";
-                                                    c.strokeRect(tx - 6, ty + 16, tw + 12, 20);
-                                                    c.fillStyle = "#efd09b";
-                                                    c.fillRect(tx + 28, ty, tw - 56, 20);
-                                                    c.strokeRect(tx + 28, ty, tw - 56, 20);
-                                                    c.fillStyle = "#efd09b";
-                                                    c.fillRect(tx + 28, ty, tw - 56, 20);
-                                                    c.strokeRect(tx + 28, ty, tw - 56, 20);
+                                                // Upper stepped roof tier 2
+                                                c.fillStyle = "#efd09b";
+                                                c.fillRect(tx + 28, ty, tw - 56, 20);
+                                                c.strokeRect(tx + 28, ty, tw - 56, 20);
+                                                c.fillStyle = "#efd09b";
+                                                c.fillRect(tx + 28, ty, tw - 56, 20);
+                                                c.strokeRect(tx + 28, ty, tw - 56, 20);
+                                                c.fillStyle = "#8a5a2c";
+                                                c.fillRect(tx + 6, ty + 40, tw - 12, 8);
+                                                c.fillStyle = "#3eb5aa";
+                                                for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
+                                                    c.fillRect(gx, ty + 42, 10, 4);
+                                                }
+                                                c.fillStyle = "#8a5a2c";
+                                                c.fillRect(tx + 6, ty + 40, tw - 12, 8);
+                                                c.fillStyle = "#3eb5aa";
+                                                for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
+                                                    c.fillRect(gx, ty + 42, 10, 4);
+                                                }
 
-                                                    // Upper stepped roof tier 2
-                                                    c.fillStyle = "#efd09b";
-                                                    c.fillRect(tx + 28, ty, tw - 56, 20);
-                                                    c.strokeRect(tx + 28, ty, tw - 56, 20);
-                                                    c.fillStyle = "#efd09b";
-                                                    c.fillRect(tx + 28, ty, tw - 56, 20);
-                                                    c.strokeRect(tx + 28, ty, tw - 56, 20);
-                                                    c.fillStyle = "#8a5a2c";
-                                                    c.fillRect(tx + 6, ty + 40, tw - 12, 8);
-                                                    c.fillStyle = "#3eb5aa";
-                                                    for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
-                                                        c.fillRect(gx, ty + 42, 10, 4);
-                                                    }
-                                                    c.fillStyle = "#8a5a2c";
-                                                    c.fillRect(tx + 6, ty + 40, tw - 12, 8);
-                                                    c.fillStyle = "#3eb5aa";
-                                                    for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
-                                                        c.fillRect(gx, ty + 42, 10, 4);
-                                                    }
-
-                                                    // Carved frieze geometric pattern
-                                                    c.fillStyle = "#8a5a2c";
-                                                    c.fillRect(tx + 6, ty + 40, tw - 12, 8);
-                                                    c.fillStyle = "#3eb5aa";
-                                                    for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
-                                                        c.fillRect(gx, ty + 42, 10, 4);
-                                                    }
-                                                    c.fillStyle = "#8a5a2c";
-                                                    c.fillRect(tx + 6, ty + 40, tw - 12, 8);
-                                                    c.fillStyle = "#3eb5aa";
-                                                    for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
-                                                        c.fillRect(gx, ty + 42, 10, 4);
-                                                    }
+                                                // Carved frieze geometric pattern
+                                                c.fillStyle = "#8a5a2c";
+                                                c.fillRect(tx + 6, ty + 40, tw - 12, 8);
+                                                c.fillStyle = "#3eb5aa";
+                                                for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
+                                                    c.fillRect(gx, ty + 42, 10, 4);
+                                                }
+                                                c.fillStyle = "#8a5a2c";
+                                                c.fillRect(tx + 6, ty + 40, tw - 12, 8);
+                                                c.fillStyle = "#3eb5aa";
+                                                for (let gx = tx + 16; gx < tx + tw - 16; gx += 22) {
+                                                    c.fillRect(gx, ty + 42, 10, 4);
+                                                }
+                                                const colXs = [tx + 20, tx + 62, tx + tw - 82, tx + tw - 40];
+                                                for (const cx of colXs) {
+                                                    const colGrad = c.createLinearGradient(cx, 0, cx + 20, 0);
+                                                    colGrad.addColorStop(0, "#edd09a");
+                                                    colGrad.addColorStop(0.6, "#c99a5e");
+                                                    colGrad.addColorStop(1, "#9b6c39");
+                                                    c.fillStyle = colGrad;
+                                                    c.fillRect(cx, ty + 48, 20, 74);
+                                                    c.strokeStyle = "#6d4622";
+                                                    c.lineWidth = 1.5;
+                                                    c.strokeRect(cx, ty + 48, 20, 74);
                                                     const colXs = [tx + 20, tx + 62, tx + tw - 82, tx + tw - 40];
                                                     for (const cx of colXs) {
                                                         const colGrad = c.createLinearGradient(cx, 0, cx + 20, 0);
@@ -2396,6 +2513,8 @@ function updateHiddenRelic(dt) {
                                                         c.strokeStyle = "#6d4622";
                                                         c.lineWidth = 1.5;
                                                         c.strokeRect(cx, ty + 48, 20, 74);
+
+                                                        // Flanking massive temple columns
                                                         const colXs = [tx + 20, tx + 62, tx + tw - 82, tx + tw - 40];
                                                         for (const cx of colXs) {
                                                             const colGrad = c.createLinearGradient(cx, 0, cx + 20, 0);
@@ -2407,8 +2526,6 @@ function updateHiddenRelic(dt) {
                                                             c.strokeStyle = "#6d4622";
                                                             c.lineWidth = 1.5;
                                                             c.strokeRect(cx, ty + 48, 20, 74);
-
-                                                            // Flanking massive temple columns
                                                             const colXs = [tx + 20, tx + 62, tx + tw - 82, tx + tw - 40];
                                                             for (const cx of colXs) {
                                                                 const colGrad = c.createLinearGradient(cx, 0, cx + 20, 0);
@@ -2420,482 +2537,471 @@ function updateHiddenRelic(dt) {
                                                                 c.strokeStyle = "#6d4622";
                                                                 c.lineWidth = 1.5;
                                                                 c.strokeRect(cx, ty + 48, 20, 74);
-                                                                const colXs = [tx + 20, tx + 62, tx + tw - 82, tx + tw - 40];
-                                                                for (const cx of colXs) {
-                                                                    const colGrad = c.createLinearGradient(cx, 0, cx + 20, 0);
-                                                                    colGrad.addColorStop(0, "#edd09a");
-                                                                    colGrad.addColorStop(0.6, "#c99a5e");
-                                                                    colGrad.addColorStop(1, "#9b6c39");
-                                                                    c.fillStyle = colGrad;
-                                                                    c.fillRect(cx, ty + 48, 20, 74);
-                                                                    c.strokeStyle = "#6d4622";
-                                                                    c.lineWidth = 1.5;
-                                                                    c.strokeRect(cx, ty + 48, 20, 74);
-                                                                    c.fillStyle = "#f2d6a3";
-                                                                    c.fillRect(cx - 3, ty + 46, 26, 7);
-                                                                    c.strokeRect(cx - 3, ty + 46, 26, 7);
-                                                                }
                                                                 c.fillStyle = "#f2d6a3";
                                                                 c.fillRect(cx - 3, ty + 46, 26, 7);
                                                                 c.strokeRect(cx - 3, ty + 46, 26, 7);
                                                             }
-
-                                                            // Column capital
                                                             c.fillStyle = "#f2d6a3";
                                                             c.fillRect(cx - 3, ty + 46, 26, 7);
                                                             c.strokeRect(cx - 3, ty + 46, 26, 7);
                                                         }
+
+                                                        // Column capital
                                                         c.fillStyle = "#f2d6a3";
                                                         c.fillRect(cx - 3, ty + 46, 26, 7);
                                                         c.strokeRect(cx - 3, ty + 46, 26, 7);
                                                     }
-                                                    const doorX = 452;
-                                                    const doorY = 66;
-                                                    const doorW = 56;
-                                                    const doorH = 56;
-                                                    const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
-                                                    const doorX = 452;
-                                                    const doorY = 66;
-                                                    const doorW = 56;
-                                                    const doorH = 56;
-                                                    const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
+                                                    c.fillStyle = "#f2d6a3";
+                                                    c.fillRect(cx - 3, ty + 46, 26, 7);
+                                                    c.strokeRect(cx - 3, ty + 46, 26, 7);
+                                                }
+                                                const doorX = 452;
+                                                const doorY = 66;
+                                                const doorW = 56;
+                                                const doorH = 56;
+                                                const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
+                                                const doorX = 452;
+                                                const doorY = 66;
+                                                const doorW = 56;
+                                                const doorH = 56;
+                                                const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
 
-                                                    // Mysterious glowing portal doorway
-                                                    const doorX = 452;
-                                                    const doorY = 66;
-                                                    const doorW = 56;
-                                                    const doorH = 56;
-                                                    const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
-                                                    const doorX = 452;
-                                                    const doorY = 66;
-                                                    const doorW = 56;
-                                                    const doorH = 56;
-                                                    const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
-                                                    c.fillStyle = "#6b4826";
-                                                    c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
-                                                    c.fillStyle = "#6b4826";
-                                                    c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
+                                                // Mysterious glowing portal doorway
+                                                const doorX = 452;
+                                                const doorY = 66;
+                                                const doorW = 56;
+                                                const doorH = 56;
+                                                const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
+                                                const doorX = 452;
+                                                const doorY = 66;
+                                                const doorW = 56;
+                                                const doorH = 56;
+                                                const pulse = 0.72 + Math.sin(time * 2.4) * 0.22;
+                                                c.fillStyle = "#6b4826";
+                                                c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
+                                                c.fillStyle = "#6b4826";
+                                                c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
 
-                                                    // Dark stone lintel frame
-                                                    c.fillStyle = "#6b4826";
-                                                    c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
-                                                    c.fillStyle = "#6b4826";
-                                                    c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
-                                                    c.fillStyle = "#f0c259";
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6b4826";
-                                                    c.stroke();
-                                                    c.fillStyle = "#f0c259";
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6b4826";
-                                                    c.stroke();
+                                                // Dark stone lintel frame
+                                                c.fillStyle = "#6b4826";
+                                                c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
+                                                c.fillStyle = "#6b4826";
+                                                c.fillRect(doorX - 8, doorY - 10, doorW + 16, doorH + 10);
+                                                c.fillStyle = "#f0c259";
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
+                                                c.fill();
+                                                c.strokeStyle = "#6b4826";
+                                                c.stroke();
+                                                c.fillStyle = "#f0c259";
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
+                                                c.fill();
+                                                c.strokeStyle = "#6b4826";
+                                                c.stroke();
 
-                                                    // Carved golden sun crest above doorway
-                                                    c.fillStyle = "#f0c259";
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6b4826";
-                                                    c.stroke();
-                                                    c.fillStyle = "#f0c259";
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    c.strokeStyle = "#6b4826";
-                                                    c.stroke();
-                                                    c.fillStyle = "#0e2226";
-                                                    c.beginPath();
-                                                    c.moveTo(doorX, doorY + doorH);
-                                                    c.lineTo(doorX, doorY + 18);
-                                                    c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
-                                                    c.lineTo(doorX + doorW, doorY + doorH);
-                                                    c.closePath();
-                                                    c.fill();
-                                                    c.fillStyle = "#0e2226";
-                                                    c.beginPath();
-                                                    c.moveTo(doorX, doorY + doorH);
-                                                    c.lineTo(doorX, doorY + 18);
-                                                    c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
-                                                    c.lineTo(doorX + doorW, doorY + doorH);
-                                                    c.closePath();
-                                                    c.fill();
+                                                // Carved golden sun crest above doorway
+                                                c.fillStyle = "#f0c259";
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
+                                                c.fill();
+                                                c.strokeStyle = "#6b4826";
+                                                c.stroke();
+                                                c.fillStyle = "#f0c259";
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY - 6, 11, 0, Math.PI * 2);
+                                                c.fill();
+                                                c.strokeStyle = "#6b4826";
+                                                c.stroke();
+                                                c.fillStyle = "#0e2226";
+                                                c.beginPath();
+                                                c.moveTo(doorX, doorY + doorH);
+                                                c.lineTo(doorX, doorY + 18);
+                                                c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
+                                                c.lineTo(doorX + doorW, doorY + doorH);
+                                                c.closePath();
+                                                c.fill();
+                                                c.fillStyle = "#0e2226";
+                                                c.beginPath();
+                                                c.moveTo(doorX, doorY + doorH);
+                                                c.lineTo(doorX, doorY + 18);
+                                                c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
+                                                c.lineTo(doorX + doorW, doorY + doorH);
+                                                c.closePath();
+                                                c.fill();
 
-                                                    // Inner portal darkness + eerie turquoise glow
-                                                    c.fillStyle = "#0e2226";
-                                                    c.beginPath();
-                                                    c.moveTo(doorX, doorY + doorH);
-                                                    c.lineTo(doorX, doorY + 18);
-                                                    c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
-                                                    c.lineTo(doorX + doorW, doorY + doorH);
-                                                    c.closePath();
-                                                    c.fill();
-                                                    c.fillStyle = "#0e2226";
-                                                    c.beginPath();
-                                                    c.moveTo(doorX, doorY + doorH);
-                                                    c.lineTo(doorX, doorY + 18);
-                                                    c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
-                                                    c.lineTo(doorX + doorW, doorY + doorH);
-                                                    c.closePath();
-                                                    c.fill();
-                                                    const portalGlow = c.createRadialGradient(
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 18,
-                                                        4,
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 22,
-                                                        40
-                                                    );
-                                                    portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
-                                                    portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
-                                                    portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
-                                                    c.fillStyle = portalGlow;
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    const portalGlow = c.createRadialGradient(
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 18,
-                                                        4,
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 22,
-                                                        40
-                                                    );
-                                                    portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
-                                                    portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
-                                                    portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
-                                                    c.fillStyle = portalGlow;
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
-                                                    c.fill();
+                                                // Inner portal darkness + eerie turquoise glow
+                                                c.fillStyle = "#0e2226";
+                                                c.beginPath();
+                                                c.moveTo(doorX, doorY + doorH);
+                                                c.lineTo(doorX, doorY + 18);
+                                                c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
+                                                c.lineTo(doorX + doorW, doorY + doorH);
+                                                c.closePath();
+                                                c.fill();
+                                                c.fillStyle = "#0e2226";
+                                                c.beginPath();
+                                                c.moveTo(doorX, doorY + doorH);
+                                                c.lineTo(doorX, doorY + 18);
+                                                c.arc(doorX + doorW / 2, doorY + 18, doorW / 2, Math.PI, 0);
+                                                c.lineTo(doorX + doorW, doorY + doorH);
+                                                c.closePath();
+                                                c.fill();
+                                                const portalGlow = c.createRadialGradient(
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 18,
+                                                    4,
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 22,
+                                                    40
+                                                );
+                                                portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
+                                                portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
+                                                portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
+                                                c.fillStyle = portalGlow;
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
+                                                c.fill();
+                                                const portalGlow = c.createRadialGradient(
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 18,
+                                                    4,
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 22,
+                                                    40
+                                                );
+                                                portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
+                                                portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
+                                                portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
+                                                c.fillStyle = portalGlow;
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
+                                                c.fill();
 
-                                                    const portalGlow = c.createRadialGradient(
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 18,
-                                                        4,
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 22,
-                                                        40
-                                                    );
-                                                    portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
-                                                    portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
-                                                    portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
-                                                    c.fillStyle = portalGlow;
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    const portalGlow = c.createRadialGradient(
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 18,
-                                                        4,
-                                                        doorX + doorW / 2,
-                                                        doorY + doorH - 22,
-                                                        40
-                                                    );
-                                                    portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
-                                                    portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
-                                                    portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
-                                                    c.fillStyle = portalGlow;
-                                                    c.beginPath();
-                                                    c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
-                                                    c.fill();
-                                                    c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
-                                                    c.fillRect(doorX - 5, doorY + 14, 3, 7);
-                                                    c.fillRect(doorX - 5, doorY + 26, 3, 7);
-                                                    c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
-                                                    c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
-                                                },
-                                            });
-                                        }
+                                                const portalGlow = c.createRadialGradient(
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 18,
+                                                    4,
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 22,
+                                                    40
+                                                );
+                                                portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
+                                                portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
+                                                portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
+                                                c.fillStyle = portalGlow;
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
+                                                c.fill();
+                                                const portalGlow = c.createRadialGradient(
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 18,
+                                                    4,
+                                                    doorX + doorW / 2,
+                                                    doorY + doorH - 22,
+                                                    40
+                                                );
+                                                portalGlow.addColorStop(0, `rgba(98, 240, 224, ${0.78 * pulse})`);
+                                                portalGlow.addColorStop(0.55, `rgba(42, 168, 160, ${0.42 * pulse})`);
+                                                portalGlow.addColorStop(1, "rgba(16, 48, 52, 0)");
+                                                c.fillStyle = portalGlow;
+                                                c.beginPath();
+                                                c.arc(doorX + doorW / 2, doorY + doorH - 20, 42, 0, Math.PI * 2);
+                                                c.fill();
+                                                c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
+                                                c.fillRect(doorX - 5, doorY + 14, 3, 7);
+                                                c.fillRect(doorX - 5, doorY + 26, 3, 7);
+                                                c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
+                                                c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
+                                            },
+                                        });
+                                    }
       c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
-                                        c.fillRect(doorX - 5, doorY + 14, 3, 7);
-                                        c.fillRect(doorX - 5, doorY + 26, 3, 7);
-                                        c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
-                                        c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
-                                    },
+                                    c.fillRect(doorX - 5, doorY + 14, 3, 7);
+                                    c.fillRect(doorX - 5, doorY + 26, 3, 7);
+                                    c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
+                                    c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
+                                },
   });
-                        }
+                    }
 
                         // Tiny glowing glyphs on lintel
                         c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
-                        c.fillRect(doorX - 5, doorY + 14, 3, 7);
-                        c.fillRect(doorX - 5, doorY + 26, 3, 7);
-                        c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
-                        c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
-                    },
+                    c.fillRect(doorX - 5, doorY + 14, 3, 7);
+                    c.fillRect(doorX - 5, doorY + 26, 3, 7);
+                    c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
+                    c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
+                },
                 });
-                c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
-                c.fillRect(doorX - 5, doorY + 14, 3, 7);
-                c.fillRect(doorX - 5, doorY + 26, 3, 7);
-                c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
-                c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
-            },
-        });
-    }
+            c.fillStyle = `rgba(110, 248, 232, ${0.65 * pulse})`;
+            c.fillRect(doorX - 5, doorY + 14, 3, 7);
+            c.fillRect(doorX - 5, doorY + 26, 3, 7);
+            c.fillRect(doorX + doorW + 2, doorY + 14, 3, 7);
+            c.fillRect(doorX + doorW + 2, doorY + 26, 3, 7);
+        },
+    });
+}
+function addObeliskShrine() {
+    const ox = 152;
+    const oy = 186;
+    addSolid(ox - 24, oy - 14, 48, 26);
+    const ox = 152;
+    const oy = 186;
+    addSolid(ox - 24, oy - 14, 48, 26, "shrine");
+
     function addObeliskShrine() {
         const ox = 152;
         const oy = 186;
         addSolid(ox - 24, oy - 14, 48, 26);
         const ox = 152;
         const oy = 186;
-        addSolid(ox - 24, oy - 14, 48, 26, "shrine");
+        addSolid(ox - 24, oy - 14, 48, 26);
+        renderables.push({
+            sortY: oy + 12,
+            draw(c, time) {
+                const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
+                renderables.push({
+                    sortY: oy + 12,
+                    draw(c, time) {
+                        const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
 
-        function addObeliskShrine() {
-            const ox = 152;
-            const oy = 186;
-            addSolid(ox - 24, oy - 14, 48, 26);
-            const ox = 152;
-            const oy = 186;
-            addSolid(ox - 24, oy - 14, 48, 26);
-            renderables.push({
-                sortY: oy + 12,
-                draw(c, time) {
-                    const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
-                    renderables.push({
-                        sortY: oy + 12,
-                        draw(c, time) {
-                            const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
+                        renderables.push({
+                            sortY: oy + 12,
+                            draw(c, time) {
+                                const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
+                                renderables.push({
+                                    sortY: oy + 12,
+                                    draw(c, time) {
+                                        const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
+                                        c.fillStyle = "rgba(88, 48, 18, 0.36)";
+                                        c.beginPath();
+                                        c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.fillStyle = "rgba(88, 48, 18, 0.36)";
+                                        c.beginPath();
+                                        c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
+                                        c.fill();
 
-                            renderables.push({
-                                sortY: oy + 12,
-                                draw(c, time) {
-                                    const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
-                                    renderables.push({
-                                        sortY: oy + 12,
-                                        draw(c, time) {
-                                            const pulse = 0.65 + Math.sin(time * 2.1 + 1.1) * 0.3;
-                                            c.fillStyle = "rgba(88, 48, 18, 0.36)";
-                                            c.beginPath();
-                                            c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.fillStyle = "rgba(88, 48, 18, 0.36)";
-                                            c.beginPath();
-                                            c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
-                                            c.fill();
+                                        // Pedestal shadow
+                                        c.fillStyle = "rgba(88, 48, 18, 0.36)";
+                                        c.beginPath();
+                                        c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.fillStyle = "rgba(88, 48, 18, 0.36)";
+                                        c.beginPath();
+                                        c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.fillStyle = "#b98a55";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.strokeStyle = "#6c4823";
+                                        c.lineWidth = 1.5;
+                                        c.stroke();
+                                        c.fillStyle = "#b98a55";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.strokeStyle = "#6c4823";
+                                        c.lineWidth = 1.5;
+                                        c.stroke();
 
-                                            // Pedestal shadow
-                                            c.fillStyle = "rgba(88, 48, 18, 0.36)";
-                                            c.beginPath();
-                                            c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.fillStyle = "rgba(88, 48, 18, 0.36)";
-                                            c.beginPath();
-                                            c.ellipse(ox + 16, oy + 6, 44, 18, 0.08, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.fillStyle = "#b98a55";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.strokeStyle = "#6c4823";
-                                            c.lineWidth = 1.5;
-                                            c.stroke();
-                                            c.fillStyle = "#b98a55";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.strokeStyle = "#6c4823";
-                                            c.lineWidth = 1.5;
-                                            c.stroke();
+                                        // Stepped circular shrine base
+                                        c.fillStyle = "#b98a55";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.strokeStyle = "#6c4823";
+                                        c.lineWidth = 1.5;
+                                        c.stroke();
+                                        c.fillStyle = "#b98a55";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.strokeStyle = "#6c4823";
+                                        c.lineWidth = 1.5;
+                                        c.stroke();
+                                        c.fillStyle = "#d9b37c";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.stroke();
+                                        c.fillStyle = "#d9b37c";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.stroke();
 
-                                            // Stepped circular shrine base
-                                            c.fillStyle = "#b98a55";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.strokeStyle = "#6c4823";
-                                            c.lineWidth = 1.5;
-                                            c.stroke();
-                                            c.fillStyle = "#b98a55";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy, 38, 17, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.strokeStyle = "#6c4823";
-                                            c.lineWidth = 1.5;
-                                            c.stroke();
-                                            c.fillStyle = "#d9b37c";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.stroke();
-                                            c.fillStyle = "#d9b37c";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.stroke();
+                                        c.fillStyle = "#d9b37c";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.stroke();
+                                        c.fillStyle = "#d9b37c";
+                                        c.beginPath();
+                                        c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
+                                        c.fill();
+                                        c.stroke();
+                                        const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
+                                        obGrad.addColorStop(0, "#ebd09c");
+                                        obGrad.addColorStop(0.55, "#c59862");
+                                        obGrad.addColorStop(1, "#8f6537");
+                                        c.fillStyle = obGrad;
+                                        c.beginPath();
+                                        c.moveTo(ox - 13, oy - 6);
+                                        c.lineTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.lineTo(ox + 13, oy - 6);
+                                        c.closePath();
+                                        c.fill();
+                                        c.strokeStyle = "#6a4522";
+                                        c.lineWidth = 1.6;
+                                        c.stroke();
+                                        const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
+                                        obGrad.addColorStop(0, "#ebd09c");
+                                        obGrad.addColorStop(0.55, "#c59862");
+                                        obGrad.addColorStop(1, "#8f6537");
+                                        c.fillStyle = obGrad;
+                                        c.beginPath();
+                                        c.moveTo(ox - 13, oy - 6);
+                                        c.lineTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.lineTo(ox + 13, oy - 6);
+                                        c.closePath();
+                                        c.fill();
+                                        c.strokeStyle = "#6a4522";
+                                        c.lineWidth = 1.6;
+                                        c.stroke();
 
-                                            c.fillStyle = "#d9b37c";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.stroke();
-                                            c.fillStyle = "#d9b37c";
-                                            c.beginPath();
-                                            c.ellipse(ox, oy - 6, 26, 12, 0, 0, Math.PI * 2);
-                                            c.fill();
-                                            c.stroke();
-                                            const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
-                                            obGrad.addColorStop(0, "#ebd09c");
-                                            obGrad.addColorStop(0.55, "#c59862");
-                                            obGrad.addColorStop(1, "#8f6537");
-                                            c.fillStyle = obGrad;
-                                            c.beginPath();
-                                            c.moveTo(ox - 13, oy - 6);
-                                            c.lineTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.lineTo(ox + 13, oy - 6);
-                                            c.closePath();
-                                            c.fill();
-                                            c.strokeStyle = "#6a4522";
-                                            c.lineWidth = 1.6;
-                                            c.stroke();
-                                            const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
-                                            obGrad.addColorStop(0, "#ebd09c");
-                                            obGrad.addColorStop(0.55, "#c59862");
-                                            obGrad.addColorStop(1, "#8f6537");
-                                            c.fillStyle = obGrad;
-                                            c.beginPath();
-                                            c.moveTo(ox - 13, oy - 6);
-                                            c.lineTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.lineTo(ox + 13, oy - 6);
-                                            c.closePath();
-                                            c.fill();
-                                            c.strokeStyle = "#6a4522";
-                                            c.lineWidth = 1.6;
-                                            c.stroke();
+                                        // Tall tapered sandstone obelisk
+                                        const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
+                                        obGrad.addColorStop(0, "#ebd09c");
+                                        obGrad.addColorStop(0.55, "#c59862");
+                                        obGrad.addColorStop(1, "#8f6537");
+                                        c.fillStyle = obGrad;
+                                        c.beginPath();
+                                        c.moveTo(ox - 13, oy - 6);
+                                        c.lineTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.lineTo(ox + 13, oy - 6);
+                                        c.closePath();
+                                        c.fill();
+                                        c.strokeStyle = "#6a4522";
+                                        c.lineWidth = 1.6;
+                                        c.stroke();
+                                        const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
+                                        obGrad.addColorStop(0, "#ebd09c");
+                                        obGrad.addColorStop(0.55, "#c59862");
+                                        obGrad.addColorStop(1, "#8f6537");
+                                        c.fillStyle = obGrad;
+                                        c.beginPath();
+                                        c.moveTo(ox - 13, oy - 6);
+                                        c.lineTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.lineTo(ox + 13, oy - 6);
+                                        c.closePath();
+                                        c.fill();
+                                        c.strokeStyle = "#6a4522";
+                                        c.lineWidth = 1.6;
+                                        c.stroke();
+                                        c.fillStyle = "#f2c65e";
+                                        c.beginPath();
+                                        c.moveTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.closePath();
+                                        c.fill();
+                                        c.stroke();
+                                        c.fillStyle = "#f2c65e";
+                                        c.beginPath();
+                                        c.moveTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.closePath();
+                                        c.fill();
+                                        c.stroke();
 
-                                            // Tall tapered sandstone obelisk
-                                            const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
-                                            obGrad.addColorStop(0, "#ebd09c");
-                                            obGrad.addColorStop(0.55, "#c59862");
-                                            obGrad.addColorStop(1, "#8f6537");
-                                            c.fillStyle = obGrad;
-                                            c.beginPath();
-                                            c.moveTo(ox - 13, oy - 6);
-                                            c.lineTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.lineTo(ox + 13, oy - 6);
-                                            c.closePath();
-                                            c.fill();
-                                            c.strokeStyle = "#6a4522";
-                                            c.lineWidth = 1.6;
-                                            c.stroke();
-                                            const obGrad = c.createLinearGradient(ox - 12, 0, ox + 12, 0);
-                                            obGrad.addColorStop(0, "#ebd09c");
-                                            obGrad.addColorStop(0.55, "#c59862");
-                                            obGrad.addColorStop(1, "#8f6537");
-                                            c.fillStyle = obGrad;
-                                            c.beginPath();
-                                            c.moveTo(ox - 13, oy - 6);
-                                            c.lineTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.lineTo(ox + 13, oy - 6);
-                                            c.closePath();
-                                            c.fill();
-                                            c.strokeStyle = "#6a4522";
-                                            c.lineWidth = 1.6;
-                                            c.stroke();
-                                            c.fillStyle = "#f2c65e";
-                                            c.beginPath();
-                                            c.moveTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.closePath();
-                                            c.fill();
-                                            c.stroke();
-                                            c.fillStyle = "#f2c65e";
-                                            c.beginPath();
-                                            c.moveTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.closePath();
-                                            c.fill();
-                                            c.stroke();
+                                        // Pyramidion gold tip highlight
+                                        c.fillStyle = "#f2c65e";
+                                        c.beginPath();
+                                        c.moveTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.closePath();
+                                        c.fill();
+                                        c.stroke();
+                                        c.fillStyle = "#f2c65e";
+                                        c.beginPath();
+                                        c.moveTo(ox - 9, oy - 86);
+                                        c.lineTo(ox, oy - 104);
+                                        c.lineTo(ox + 9, oy - 86);
+                                        c.closePath();
+                                        c.fill();
+                                        c.stroke();
+                                        c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+                                        c.lineWidth = 2;
+                                        c.beginPath();
+                                        c.moveTo(ox, oy - 74);
+                                        c.lineTo(ox, oy - 56);
+                                        c.moveTo(ox - 4, oy - 65);
+                                        c.lineTo(ox + 4, oy - 65);
+                                        c.stroke();
+                                        c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+                                        c.lineWidth = 2;
+                                        c.beginPath();
+                                        c.moveTo(ox, oy - 74);
+                                        c.lineTo(ox, oy - 56);
+                                        c.moveTo(ox - 4, oy - 65);
+                                        c.lineTo(ox + 4, oy - 65);
+                                        c.stroke();
 
-                                            // Pyramidion gold tip highlight
-                                            c.fillStyle = "#f2c65e";
-                                            c.beginPath();
-                                            c.moveTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.closePath();
-                                            c.fill();
-                                            c.stroke();
-                                            c.fillStyle = "#f2c65e";
-                                            c.beginPath();
-                                            c.moveTo(ox - 9, oy - 86);
-                                            c.lineTo(ox, oy - 104);
-                                            c.lineTo(ox + 9, oy - 86);
-                                            c.closePath();
-                                            c.fill();
-                                            c.stroke();
-                                            c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                            c.lineWidth = 2;
-                                            c.beginPath();
-                                            c.moveTo(ox, oy - 74);
-                                            c.lineTo(ox, oy - 56);
-                                            c.moveTo(ox - 4, oy - 65);
-                                            c.lineTo(ox + 4, oy - 65);
-                                            c.stroke();
-                                            c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                            c.lineWidth = 2;
-                                            c.beginPath();
-                                            c.moveTo(ox, oy - 74);
-                                            c.lineTo(ox, oy - 56);
-                                            c.moveTo(ox - 4, oy - 65);
-                                            c.lineTo(ox + 4, oy - 65);
-                                            c.stroke();
-
-                                            // Mysterious glowing rune carvings
-                                            c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                            c.lineWidth = 2;
-                                            c.beginPath();
-                                            c.moveTo(ox, oy - 74);
-                                            c.lineTo(ox, oy - 56);
-                                            c.moveTo(ox - 4, oy - 65);
-                                            c.lineTo(ox + 4, oy - 65);
-                                            c.stroke();
-                                            c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                            c.lineWidth = 2;
-                                            c.beginPath();
-                                            c.moveTo(ox, oy - 74);
-                                            c.lineTo(ox, oy - 56);
-                                            c.moveTo(ox - 4, oy - 65);
-                                            c.lineTo(ox + 4, oy - 65);
-                                            c.stroke();
-                                            c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                            c.fillRect(ox - 3, oy - 48, 6, 4);
-                                            c.fillRect(ox - 2, oy - 38, 4, 8);
-                                            c.fillRect(ox - 4, oy - 24, 8, 3);
-                                        },
-                                    });
-                                }
+                                        // Mysterious glowing rune carvings
+                                        c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+                                        c.lineWidth = 2;
+                                        c.beginPath();
+                                        c.moveTo(ox, oy - 74);
+                                        c.lineTo(ox, oy - 56);
+                                        c.moveTo(ox - 4, oy - 65);
+                                        c.lineTo(ox + 4, oy - 65);
+                                        c.stroke();
+                                        c.strokeStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+                                        c.lineWidth = 2;
+                                        c.beginPath();
+                                        c.moveTo(ox, oy - 74);
+                                        c.lineTo(ox, oy - 56);
+                                        c.moveTo(ox - 4, oy - 65);
+                                        c.lineTo(ox + 4, oy - 65);
+                                        c.stroke();
+                                        c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+                                        c.fillRect(ox - 3, oy - 48, 6, 4);
+                                        c.fillRect(ox - 2, oy - 38, 4, 8);
+                                        c.fillRect(ox - 4, oy - 24, 8, 3);
+                                    },
+                                });
+                            }
       c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                                c.fillRect(ox - 3, oy - 48, 6, 4);
-                                c.fillRect(ox - 2, oy - 38, 4, 8);
-                                c.fillRect(ox - 4, oy - 24, 8, 3);
-                            },
+                            c.fillRect(ox - 3, oy - 48, 6, 4);
+                            c.fillRect(ox - 2, oy - 38, 4, 8);
+                            c.fillRect(ox - 4, oy - 24, 8, 3);
+                        },
   });
-                }
+            }
 
                         c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-                c.fillRect(ox - 3, oy - 48, 6, 4);
-                c.fillRect(ox - 2, oy - 38, 4, 8);
-                c.fillRect(ox - 4, oy - 24, 8, 3);
-            },
+            c.fillRect(ox - 3, oy - 48, 6, 4);
+            c.fillRect(ox - 2, oy - 38, 4, 8);
+            c.fillRect(ox - 4, oy - 24, 8, 3);
+        },
                 });
-        c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
-        c.fillRect(ox - 3, oy - 48, 6, 4);
-        c.fillRect(ox - 2, oy - 38, 4, 8);
-        c.fillRect(ox - 4, oy - 24, 8, 3);
-    },
+    c.fillStyle = `rgba(92, 240, 224, ${0.85 * pulse})`;
+    c.fillRect(ox - 3, oy - 48, 6, 4);
+    c.fillRect(ox - 2, oy - 38, 4, 8);
+    c.fillRect(ox - 4, oy - 24, 8, 3);
+},
 });
     }
 function addPillar(x, y, height = 58, broken = false) {
@@ -4311,6 +4417,8 @@ function collidesAt(px, py) {
     return (
         solids.some((s) => rectsOverlap(px, py, player.width, player.height, s)) ||
         shiftingSandPaths.some((s) => s.level > 0.55 && rectsOverlap(px, py, player.width, player.height, s))
+        shiftingSandPaths.some((s) => s.level > 0.55 && rectsOverlap(px, py, player.width, player.height, s)) ||
+        mechanismCollides(px, py)
     );
 }
 
@@ -4319,6 +4427,7 @@ function update(dt) {
     gameState.time += dt;
     updateShiftingSand(dt);
     updateHiddenPassage(dt);
+    updateMechanisms(dt);
     updateWaystones(dt);
     updateHiddenRelic(dt);
 
@@ -5147,6 +5256,7 @@ function update(dt) {
 
                                             // Swaying ground-level grass & scrub
                                             drawWindTufts(gameState.time);
+                                            drawMechanisms();
                                             roundRectPath(c, frontX - 4, -7 - frontLift, 8, 7, 2.5);
                                             c.fill();
                                             c.stroke();
@@ -5244,22 +5354,22 @@ function update(dt) {
                                 drawDustMotes();
                                 drawInscriptionHint();
 
-    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
-    if (gameState.score >= 4) {
-        ctx.save();
-        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
-        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
-        ctx.fill();
-        ctx.strokeStyle = "#f4c96b";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = "#62e0d2";
-        ctx.font = "700 14px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
-        ctx.restore();
-    }
+                                // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+                                if (gameState.score >= 4) {
+                                    ctx.save();
+                                    ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+                                    roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+                                    ctx.fill();
+                                    ctx.strokeStyle = "#f4c96b";
+                                    ctx.lineWidth = 1.6;
+                                    ctx.stroke();
+                                    ctx.fillStyle = "#62e0d2";
+                                    ctx.font = "700 14px system-ui, sans-serif";
+                                    ctx.textAlign = "center";
+                                    ctx.textBaseline = "middle";
+                                    ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+                                    ctx.restore();
+                                }
                                 // Explorer backpack with rolled canvas bedroll
                                 function drawBackpack() {
                                     if (facing === "up") {
@@ -5781,6 +5891,7 @@ function update(dt) {
                         }
 
                         drawWindTufts(gameState.time);
+                        drawMechanisms();
                         drawFootDust();
                         function render() {
                             ctx.drawImage(bgCanvas, 0, 0);
@@ -5802,6 +5913,7 @@ function update(dt) {
                             ];
                             drawList.sort((a, b) => a.sortY - b.sortY);
                             drawWindTufts(gameState.time);
+                            drawMechanisms();
                             drawFootDust();
                             if (facing !== "up") {
                                 const eyeY = headY + 1;
@@ -5851,22 +5963,22 @@ function update(dt) {
                             drawDustMotes();
                             drawInscriptionHint();
 
-    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
-    if (gameState.score >= 4) {
-        ctx.save();
-        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
-        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
-        ctx.fill();
-        ctx.strokeStyle = "#f4c96b";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = "#62e0d2";
-        ctx.font = "700 14px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
-        ctx.restore();
-    }
+                            // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+                            if (gameState.score >= 4) {
+                                ctx.save();
+                                ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+                                roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+                                ctx.fill();
+                                ctx.strokeStyle = "#f4c96b";
+                                ctx.lineWidth = 1.6;
+                                ctx.stroke();
+                                ctx.fillStyle = "#62e0d2";
+                                ctx.font = "700 14px system-ui, sans-serif";
+                                ctx.textAlign = "center";
+                                ctx.textBaseline = "middle";
+                                ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+                                ctx.restore();
+                            }
                             for (const item of drawList) {
                                 item.draw(ctx, gameState.time);
                             }
@@ -5883,22 +5995,22 @@ function update(dt) {
                         drawDustMotes();
                         drawInscriptionHint();
 
-    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
-    if (gameState.score >= 4) {
-        ctx.save();
-        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
-        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
-        ctx.fill();
-        ctx.strokeStyle = "#f4c96b";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = "#62e0d2";
-        ctx.font = "700 14px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
-        ctx.restore();
-    }
+                        // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+                        if (gameState.score >= 4) {
+                            ctx.save();
+                            ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+                            roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+                            ctx.fill();
+                            ctx.strokeStyle = "#f4c96b";
+                            ctx.lineWidth = 1.6;
+                            ctx.stroke();
+                            ctx.fillStyle = "#62e0d2";
+                            ctx.font = "700 14px system-ui, sans-serif";
+                            ctx.textAlign = "center";
+                            ctx.textBaseline = "middle";
+                            ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+                            ctx.restore();
+                        }
                         c.fillStyle = "#1d8a86";
                         c.fillRect(-8.3, headY - 7, 16.6, 2.8);
 
@@ -5949,6 +6061,7 @@ function update(dt) {
                             drawWaystones();
                             drawHiddenRelic(gameState.time);
                             drawWindTufts(gameState.time);
+                            drawMechanisms();
                             drawFootDust();
 
                             requestAnimationFrame(gameLoop);
@@ -5978,22 +6091,22 @@ function update(dt) {
                     drawDustMotes();
                     drawInscriptionHint();
 
-    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
-    if (gameState.score >= 4) {
-        ctx.save();
-        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
-        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
-        ctx.fill();
-        ctx.strokeStyle = "#f4c96b";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = "#62e0d2";
-        ctx.font = "700 14px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
-        ctx.restore();
-    }
+                    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+                    if (gameState.score >= 4) {
+                        ctx.save();
+                        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+                        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+                        ctx.fill();
+                        ctx.strokeStyle = "#f4c96b";
+                        ctx.lineWidth = 1.6;
+                        ctx.stroke();
+                        ctx.fillStyle = "#62e0d2";
+                        ctx.font = "700 14px system-ui, sans-serif";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+                        ctx.restore();
+                    }
 
                     hpElement.textContent = gameState.hp;
                     scoreElement.textContent = gameState.score;
