@@ -5189,6 +5189,23 @@ function update(dt) {
                                 // Drifting golden sand particles
                                 drawDustMotes();
                                 drawInscriptionHint();
+
+    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+    if (gameState.score >= 4) {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c96b";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = "#62e0d2";
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+        ctx.restore();
+    }
                                 // Explorer backpack with rolled canvas bedroll
                                 function drawBackpack() {
                                     if (facing === "up") {
@@ -5779,6 +5796,23 @@ function update(dt) {
                             drawBraziers(gameState.time);
                             drawDustMotes();
                             drawInscriptionHint();
+
+    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+    if (gameState.score >= 4) {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c96b";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = "#62e0d2";
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+        ctx.restore();
+    }
                             for (const item of drawList) {
                                 item.draw(ctx, gameState.time);
                             }
@@ -5794,6 +5828,23 @@ function update(dt) {
                         drawBraziers(gameState.time);
                         drawDustMotes();
                         drawInscriptionHint();
+
+    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+    if (gameState.score >= 4) {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c96b";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = "#62e0d2";
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+        ctx.restore();
+    }
                         c.fillStyle = "#1d8a86";
                         c.fillRect(-8.3, headY - 7, 16.6, 2.8);
 
@@ -5872,6 +5923,23 @@ function update(dt) {
                     drawBraziers(gameState.time);
                     drawDustMotes();
                     drawInscriptionHint();
+
+    // Level 1 completion banner when all 4 relics (3 waystones + hidden relic) are collected
+    if (gameState.score >= 4) {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 22, 13, 0.86)";
+        roundRectPath(ctx, GAME_WIDTH / 2 - 175, 14, 350, 32, 12);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c96b";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = "#62e0d2";
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Level 1 Complete — All 4 Relics Found!", GAME_WIDTH / 2, 30);
+        ctx.restore();
+    }
 
                     hpElement.textContent = gameState.hp;
                     scoreElement.textContent = gameState.score;
