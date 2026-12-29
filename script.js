@@ -186,6 +186,110 @@ function updateWaystones(dt) {
     }
 }
 
+// Hidden ancient symbols & inscriptions that hint at each relic's location
+const ancientInscriptions = [
+    {
+        x: 480,
+        y: 316,
+        symbol: "sun",
+        hint: "“When the center wind parts, climb the steps to the Sun Temple.”",
+    },
+    {
+        x: 244,
+        y: 172,
+        symbol: "obelisk",
+        hint: "“Follow the western stones when the sanddrift subsides.”",
+    },
+    {
+        x: 610,
+        y: 318,
+        symbol: "wave",
+        hint: "“Where palm shadows touch turquoise water, a relic sleeps.”",
+    },
+];
+
+function drawAncientMarkings(time) {
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    for (const ins of ancientInscriptions) {
+        const dist = Math.hypot(px - ins.x, py - ins.y);
+        const reveal = Math.max(0.18, Math.min(1, 1 - (dist - 35) / 85));
+        const pulse = 0.7 + Math.sin(time * 2.5 + ins.x) * 0.25;
+
+        ctx.save();
+        ctx.translate(ins.x, ins.y);
+
+        // Carved sandstone glyph ring
+        ctx.strokeStyle = `rgba(98, 240, 224, ${0.55 * reveal * pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Symbol inside the ring
+        ctx.strokeStyle = `rgba(248, 212, 120, ${0.8 * reveal})`;
+        ctx.lineWidth = 1.5;
+        if (ins.symbol === "sun") {
+            ctx.beginPath();
+            ctx.arc(0, 0, 4, 0, Math.PI * 2);
+            ctx.moveTo(0, -8);
+            ctx.lineTo(0, -5);
+            ctx.moveTo(0, 5);
+            ctx.lineTo(0, 8);
+            ctx.stroke();
+        } else if (ins.symbol === "obelisk") {
+            ctx.beginPath();
+            ctx.moveTo(0, -7);
+            ctx.lineTo(4, 5);
+            ctx.lineTo(-4, 5);
+            ctx.closePath();
+            ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.moveTo(-6, 0);
+            ctx.quadraticCurveTo(-3, -4, 0, 0);
+            ctx.quadraticCurveTo(3, 4, 6, 0);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+}
+
+function drawInscriptionHint() {
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    let active = null;
+    for (const ins of ancientInscriptions) {
+        if (Math.hypot(px - ins.x, py - ins.y) < 58) {
+            active = ins;
+            break;
+        }
+    }
+    if (!active) return;
+
+    ctx.save();
+    ctx.font = "600 13px system-ui, sans-serif";
+    const textW = Math.min(460, ctx.measureText(active.hint).width + 32);
+    const boxX = GAME_WIDTH / 2 - textW / 2;
+    const boxY = GAME_HEIGHT - 54;
+
+    ctx.fillStyle = "rgba(34, 22, 13, 0.84)";
+    roundRectPath(ctx, boxX, boxY, textW, 34, 8);
+    ctx.fill();
+    ctx.strokeStyle = "#d9a84e";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f7e3b5";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(active.hint, GAME_WIDTH / 2, boxY + 17);
+    ctx.restore();
+}
+
 function drawWaystones() {
     for (const w of routeWaystones) {
         const path = shiftingSandPaths[w.pathIndex];
@@ -4852,6 +4956,7 @@ function update(dt) {
 
                                 // Drifting golden sand particles
                                 drawDustMotes();
+    drawInscriptionHint();
                                 // Explorer backpack with rolled canvas bedroll
                                 function drawBackpack() {
                                     if (facing === "up") {
@@ -5441,6 +5546,7 @@ function update(dt) {
 
                             drawBraziers(gameState.time);
                             drawDustMotes();
+    drawInscriptionHint();
                             for (const item of drawList) {
                                 item.draw(ctx, gameState.time);
                             }
@@ -5455,6 +5561,7 @@ function update(dt) {
                         }
                         drawBraziers(gameState.time);
                         drawDustMotes();
+    drawInscriptionHint();
                         c.fillStyle = "#1d8a86";
                         c.fillRect(-8.3, headY - 7, 16.6, 2.8);
 
@@ -5501,6 +5608,7 @@ function update(dt) {
                             const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
                             lastTime = timestamp;
                             drawShiftingSandPaths(gameState.time);
+    drawAncientMarkings(gameState.time);
     drawWaystones();
                             drawWindTufts(gameState.time);
                             drawFootDust();
@@ -5530,6 +5638,7 @@ function update(dt) {
                     requestAnimationFrame(gameLoop);
                     drawBraziers(gameState.time);
                     drawDustMotes();
+    drawInscriptionHint();
 
                     hpElement.textContent = gameState.hp;
                     scoreElement.textContent = gameState.score;
