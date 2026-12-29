@@ -3,6 +3,11 @@ const ctx = canvas.getContext("2d");
 
 const hpElement = document.getElementById("hpValue");
 const scoreElement = document.getElementById("scoreValue");
+const levelElement = document.getElementById("levelValue");
+const timerElement = document.getElementById("timerValue");
+const relicStatusElement = document.getElementById("relicStatus");
+const progressValueElement = document.getElementById("progressValue");
+const progressBarFillElement = document.getElementById("progressBarFill");
 const tutorialOverlay = document.getElementById("tutorialOverlay");
 const startExploreBtn = document.getElementById("startExploreBtn");
 const tutorialBtn = document.getElementById("tutorialBtn");
@@ -818,6 +823,41 @@ function updateShiftingSand(dt) {
 
 // Footstep sand dust puffs spawned while walking
 const footDust = [];
+
+// Countdown timer & HUD state updater
+let timeRemaining = 180; // 3 minutes
+
+function formatTime(seconds) {
+    const s = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function updateHud() {
+    if (hpElement) hpElement.textContent = gameState.hp;
+    if (scoreElement) scoreElement.textContent = gameState.score;
+    if (levelElement) levelElement.textContent = 1;
+    if (timerElement) timerElement.textContent = formatTime(timeRemaining);
+
+    if (relicStatusElement) {
+        if (hiddenRelic.collected) {
+            relicStatusElement.textContent = "Collected";
+        } else if (hiddenRelic.revealed) {
+            relicStatusElement.textContent = "Revealed";
+        } else {
+            relicStatusElement.textContent = "Hidden";
+        }
+    }
+
+    const discoveredWaystones = routeWaystones.filter((w) => w.discovered).length;
+    const totalObjectives = routeWaystones.length + 1; // 3 waystones + 1 hidden relic
+    const completed = discoveredWaystones + (hiddenRelic.collected ? 1 : 0);
+    const pct = Math.min(100, Math.round((completed / totalObjectives) * 100));
+
+    if (progressValueElement) progressValueElement.textContent = `${pct}%`;
+    if (progressBarFillElement) progressBarFillElement.style.width = `${pct}%`;
+}
 
 // Track currently pressed keys
 const keys = new Set();
@@ -4438,6 +4478,10 @@ function update(dt) {
     gameState.time += dt;
     gameState.time += dt;
     updateShiftingSand(dt);
+    if (timeRemaining > 0) {
+        timeRemaining = Math.max(0, timeRemaining - dt);
+    }
+    updateHud();
     updateHiddenPassage(dt);
     updateMechanisms(dt);
     updateWaystones(dt);

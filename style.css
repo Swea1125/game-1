@@ -30,14 +30,44 @@ body {
 .hud {
     width: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 18px;
+    gap: 8px 14px;
+    padding: 8px 14px;
     background: linear-gradient(180deg, #3c2818 0%, #2b1c11 100%);
     border: 1px solid #8a6236;
     border-radius: 8px;
-    font-size: 0.95rem;
+    font-size: 0.85rem;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.hud-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.hud-progress {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.progress-track {
+    width: 58px;
+    height: 7px;
+    background-color: #1c120b;
+    border: 1px solid #7c5833;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #f4c96b 0%, #62e0d2 100%);
+    transition: width 0.25s ease;
 }
 
 .hud-title {
