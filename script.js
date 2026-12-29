@@ -228,22 +228,28 @@ function drawHiddenPassage(time) {
 }
 
 // Moving stone blocks, sliding barriers, and rotating ancient mechanisms
+// Coupled to the shifting sand pathways so players must adapt their route as phases change
 const movingBlocks = [
-    { x: 216, y: 244, w: 32, h: 28, minX: 200, maxX: 292, speed: 58, dir: 1 },
-    { x: 700, y: 244, w: 32, h: 28, minX: 648, maxX: 740, speed: 58, dir: -1 },
+    { x: 216, y: 244, w: 32, h: 28, minX: 200, maxX: 292, speed: 58, baseSpeed: 58, dir: 1, linkedPathIndex: 0 },
+    { x: 700, y: 244, w: 32, h: 28, minX: 648, maxX: 740, speed: 58, baseSpeed: 58, dir: -1, linkedPathIndex: 2 },
 ];
 
 const slidingBarriers = [
-    { x: 452, y: 224, w: 56, h: 16, baseX: 452, offset: 0, phase: 0 },
+    { x: 452, y: 224, w: 56, h: 16, baseX: 452, offset: 0, phase: 0, linkedPathIndex: 1 },
 ];
 
 const rotatingMechanisms = [
-    { cx: 336, cy: 316, radius: 34, angle: 0, speed: 1.4 },
-    { cx: 624, cy: 316, radius: 34, angle: 1.5, speed: -1.4 },
+    { cx: 336, cy: 316, radius: 34, angle: 0, speed: 1.4, baseSpeed: 1.4, linkedPathIndex: 0 },
+    { cx: 624, cy: 316, radius: 34, angle: 1.5, speed: -1.4, baseSpeed: -1.4, linkedPathIndex: 2 },
 ];
 
 function updateMechanisms(dt) {
     for (const b of movingBlocks) {
+        const path = shiftingSandPaths[b.linkedPathIndex];
+        // When the linked sand route is open, the stone block slows to a navigable pace;
+        // when the wind closes that route, it surges faster to guard the corridor.
+        const isClosed = path && path.level > 0.5;
+        b.speed = isClosed ? b.baseSpeed * 1.45 : b.baseSpeed * 0.72;
         b.x += b.dir * b.speed * dt;
         if (b.x <= b.minX) {
             b.x = b.minX;
@@ -255,12 +261,18 @@ function updateMechanisms(dt) {
     }
 
     for (const s of slidingBarriers) {
-        s.phase += dt * 1.4;
+        const path = shiftingSandPaths[s.linkedPathIndex];
+        const speedMult = path && path.level > 0.5 ? 1.65 : 0.85;
+        s.phase += dt * 1.4 * speedMult;
         s.offset = (Math.sin(s.phase) * 0.5 + 0.5) * 44;
         s.x = s.baseX + s.offset;
     }
 
     for (const r of rotatingMechanisms) {
+        const path = shiftingSandPaths[r.linkedPathIndex];
+        const phaseDir = sandPhase % 2 === 0 ? 1 : -1;
+        const speedMult = path && path.level > 0.5 ? 1.4 : 0.8;
+        r.speed = r.baseSpeed * phaseDir * speedMult;
         r.angle += r.speed * dt;
     }
 }
