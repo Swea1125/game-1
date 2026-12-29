@@ -207,3 +207,18 @@ kbd {
 .tutorial-start-btn:hover {
     filter: brightness(1.06);
 }
+
+.end-card {
+    text-align: center;
+}
+
+.end-summary {
+    margin: 12px 0 18px;
+    padding: 12px;
+    background: rgba(18, 12, 8, 0.45);
+    border: 1px solid #7c5833;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    color: #f6e7cb;
+}

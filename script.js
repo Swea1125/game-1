@@ -9,6 +9,11 @@ const relicStatusElement = document.getElementById("relicStatus");
 const progressValueElement = document.getElementById("progressValue");
 const progressBarFillElement = document.getElementById("progressBarFill");
 const tutorialOverlay = document.getElementById("tutorialOverlay");
+const endOverlay = document.getElementById("endOverlay");
+const endTitle = document.getElementById("endTitle");
+const endSubtitle = document.getElementById("endSubtitle");
+const endScoreSummary = document.getElementById("endScoreSummary");
+const restartBtn = document.getElementById("restartBtn");
 const startExploreBtn = document.getElementById("startExploreBtn");
 const tutorialBtn = document.getElementById("tutorialBtn");
 
@@ -823,6 +828,68 @@ function updateShiftingSand(dt) {
 
 // Footstep sand dust puffs spawned while walking
 const footDust = [];
+
+// Scoring & Victory/Failure state
+let gameEnded = false;
+let cluesDiscoveredCount = 0;
+
+function showEndScreen(victory) {
+    if (gameEnded) return;
+    gameEnded = true;
+    gameState.isRunning = false;
+    keys.clear();
+
+    if (victory) {
+        gameState.score += 200; // Level completion bonus
+        if (endTitle) endTitle.textContent = "Victory — Level Complete!";
+        if (endSubtitle) endSubtitle.textContent = "You uncovered the clues, navigated the shifting sands, and recovered the relic.";
+    } else {
+        if (endTitle) endTitle.textContent = "Expedition Failed";
+        if (endSubtitle) endSubtitle.textContent = "The desert sands claimed the ruins before the expedition finished.";
+    }
+
+    if (endScoreSummary) {
+        const waystonesFound = routeWaystones.filter((w) => w.discovered).length;
+        endScoreSummary.innerHTML =
+            `Final Score: <strong>${gameState.score}</strong><br>` +
+            `Clues Discovered: ${cluesDiscoveredCount} / ${ancientInscriptions.length}<br>` +
+            `Waystones Found: ${waystonesFound} / ${routeWaystones.length}<br>` +
+            `Sunspire Relic: ${hiddenRelic.collected ? "Recovered (+250)" : "Not Found"}`;
+    }
+
+    if (endOverlay) endOverlay.classList.remove("hidden");
+    updateHud();
+}
+
+function restartGame() {
+    gameEnded = false;
+    cluesDiscoveredCount = 0;
+    timeRemaining = 180;
+    gameState.score = 0;
+    gameState.hp = 100;
+    gameState.isRunning = true;
+
+    for (const w of routeWaystones) w.discovered = false;
+    for (const ins of ancientInscriptions) ins.discovered = false;
+
+    hiddenRelic.revealed = false;
+    hiddenRelic.collected = false;
+    hiddenRelic.revealProgress = 0;
+    hiddenRelic.bannerTimer = 0;
+    hiddenRelic.burstParticles.length = 0;
+    hiddenRelic.ringAlpha = 0;
+
+    hiddenPassage.open = false;
+    hiddenPassage.openProgress = 0;
+
+    resetPlayerToStart();
+    if (endOverlay) endOverlay.classList.add("hidden");
+    updateHud();
+}
+
+if (restartBtn) {
+    restartBtn.addEventListener("click", restartGame);
+}
 
 // Countdown timer & HUD state updater
 let timeRemaining = 180; // 3 minutes
@@ -4480,6 +4547,25 @@ function update(dt) {
     updateShiftingSand(dt);
     if (timeRemaining > 0) {
         timeRemaining = Math.max(0, timeRemaining - dt);
+    }
+    if (!gameEnded) {
+        // Award points when discovering ancient clues for the first time
+        const px = player.x + player.width / 2;
+        const py = player.y + player.height / 2;
+        for (const ins of ancientInscriptions) {
+            if (!ins.discovered && Math.hypot(px - ins.x, py - ins.y) < 58) {
+                ins.discovered = true;
+                cluesDiscoveredCount += 1;
+                gameState.score += 50;
+            }
+        }
+
+        const allWaystones = routeWaystones.every((w) => w.discovered);
+        if (allWaystones && hiddenRelic.collected) {
+            showEndScreen(true);
+        } else if (timeRemaining <= 0 || gameState.hp <= 0) {
+            showEndScreen(false);
+        }
     }
     updateHud();
     updateHiddenPassage(dt);
