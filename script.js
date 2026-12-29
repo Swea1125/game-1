@@ -290,6 +290,127 @@ function drawInscriptionHint() {
     ctx.restore();
 }
 
+// Mysterious ancient relic hidden inside the western desert ruins
+const hiddenRelic = {
+    x: 118,
+    y: 150,
+    revealed: false,
+    collected: false,
+    revealProgress: 0,
+    bannerTimer: 0,
+};
+
+function updateHiddenRelic(dt) {
+    if (hiddenRelic.bannerTimer > 0) {
+        hiddenRelic.bannerTimer = Math.max(0, hiddenRelic.bannerTimer - dt);
+    }
+
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
+
+    if (!hiddenRelic.revealed && dist < 44) {
+        hiddenRelic.revealed = true;
+    }
+
+    if (hiddenRelic.revealed && hiddenRelic.revealProgress < 1) {
+        hiddenRelic.revealProgress = Math.min(1, hiddenRelic.revealProgress + dt * 1.8);
+    }
+
+    if (hiddenRelic.revealed && !hiddenRelic.collected && dist < 24) {
+        hiddenRelic.collected = true;
+        gameState.score += 1;
+        hiddenRelic.bannerTimer = 3.0;
+    }
+}
+
+function drawHiddenRelic(time) {
+    if (hiddenRelic.collected) {
+        if (hiddenRelic.bannerTimer > 0) {
+            const alpha = Math.min(1, hiddenRelic.bannerTimer);
+            ctx.save();
+            ctx.fillStyle = `rgba(34, 22, 13, ${0.85 * alpha})`;
+            roundRectPath(ctx, GAME_WIDTH / 2 - 165, 50, 330, 30, 10);
+            ctx.fill();
+            ctx.strokeStyle = `rgba(98, 240, 224, ${0.85 * alpha})`;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.fillStyle = `rgba(248, 232, 184, ${alpha})`;
+            ctx.font = "600 13px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("Discovered the Hidden Sunspire Relic!", GAME_WIDTH / 2, 65);
+            ctx.restore();
+        }
+        return;
+    }
+
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
+
+    // Subtle faint shimmer in the sand when explorer gets close before reveal
+    if (!hiddenRelic.revealed) {
+        if (dist < 95) {
+            const hintAlpha = (1 - dist / 95) * (0.25 + Math.sin(time * 5) * 0.12);
+            ctx.fillStyle = `rgba(98, 240, 224, ${hintAlpha})`;
+            ctx.beginPath();
+            ctx.arc(hiddenRelic.x, hiddenRelic.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        return;
+    }
+
+    const p = easeInOutCubic(hiddenRelic.revealProgress);
+    const bob = Math.sin(time * 3.2) * 3.5;
+
+    ctx.save();
+    ctx.translate(hiddenRelic.x, hiddenRelic.y + bob - (1 - p) * 10);
+    ctx.scale(p, p);
+
+    // Radiant turquoise-gold aura
+    const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
+    aura.addColorStop(0, "rgba(98, 240, 224, 0.85)");
+    aura.addColorStop(0.5, "rgba(244, 198, 92, 0.35)");
+    aura.addColorStop(1, "rgba(244, 198, 92, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating outer golden rune ring
+    ctx.save();
+    ctx.rotate(time * 1.1);
+    ctx.strokeStyle = "#f2c65e";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner glowing turquoise sun-crystal
+    ctx.fillStyle = "#4ff0df";
+    ctx.strokeStyle = "#8a5a1e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Center golden eye core
+    ctx.fillStyle = "#fff1b8";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
 function drawWaystones() {
     for (const w of routeWaystones) {
         const path = shiftingSandPaths[w.pathIndex];
@@ -4035,6 +4156,7 @@ function update(dt) {
     gameState.time += dt;
     updateShiftingSand(dt);
     updateWaystones(dt);
+    updateHiddenRelic(dt);
 
     function rectsOverlap(ax, ay, aw, ah, b) {
         return ax < b.x + b.w && ax + aw > b.x && ay < b.y + b.h && ay + ah > b.y;
@@ -5610,6 +5732,7 @@ function update(dt) {
                             drawShiftingSandPaths(gameState.time);
     drawAncientMarkings(gameState.time);
     drawWaystones();
+    drawHiddenRelic(gameState.time);
                             drawWindTufts(gameState.time);
                             drawFootDust();
 
