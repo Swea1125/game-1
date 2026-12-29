@@ -2839,6 +2839,9 @@ function populateDesertScene() {
     // Oasis date palms (lower right)
     addPalmTree(884, 392, 1.0);
     addPalmTree(774, 486, 0.86);
+
+    // Oasis water pool collider (keeps explorer on the sandy shore)
+    addSolid(766, 404, 104, 58);
     // ---------------------------------------------------------------------------
     // Update & Collision
     // ---------------------------------------------------------------------------
