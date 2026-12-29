@@ -298,11 +298,66 @@ const hiddenRelic = {
     collected: false,
     revealProgress: 0,
     bannerTimer: 0,
+    burstParticles: [],
+    ringRadius: 0,
+    ringAlpha: 0,
 };
+
+function pulseRelicsHud() {
+    scoreElement.style.transition = "transform 0.2s ease, text-shadow 0.2s ease";
+    scoreElement.style.display = "inline-block";
+    scoreElement.style.transform = "scale(1.35)";
+    scoreElement.style.textShadow = "0 0 10px #62e0d2";
+    setTimeout(() => {
+        scoreElement.style.transform = "scale(1)";
+        scoreElement.style.textShadow = "none";
+    }, 260);
+}
+
+function collectHiddenRelic() {
+    if (hiddenRelic.collected) return;
+    hiddenRelic.collected = true;
+    gameState.score += 1;
+    hiddenRelic.bannerTimer = 3.0;
+    hiddenRelic.ringRadius = 8;
+    hiddenRelic.ringAlpha = 1;
+    pulseRelicsHud();
+
+    for (let i = 0; i < 18; i++) {
+        const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.2;
+        const speed = 45 + Math.random() * 65;
+        hiddenRelic.burstParticles.push({
+            x: hiddenRelic.x,
+            y: hiddenRelic.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 18,
+            r: 2 + Math.random() * 2.5,
+            life: 0.75,
+            maxLife: 0.75,
+            isGold: i % 2 === 0,
+        });
+    }
+}
 
 function updateHiddenRelic(dt) {
     if (hiddenRelic.bannerTimer > 0) {
         hiddenRelic.bannerTimer = Math.max(0, hiddenRelic.bannerTimer - dt);
+    }
+
+    if (hiddenRelic.ringAlpha > 0) {
+        hiddenRelic.ringRadius += dt * 95;
+        hiddenRelic.ringAlpha = Math.max(0, hiddenRelic.ringAlpha - dt * 1.6);
+    }
+
+    for (let i = hiddenRelic.burstParticles.length - 1; i >= 0; i--) {
+        const p = hiddenRelic.burstParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 40 * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+            hiddenRelic.burstParticles.splice(i, 1);
+        }
     }
 
     const px = player.x + player.width / 2;
@@ -317,196 +372,234 @@ function updateHiddenRelic(dt) {
         hiddenRelic.revealProgress = Math.min(1, hiddenRelic.revealProgress + dt * 1.8);
     }
 
-    if (hiddenRelic.revealed && !hiddenRelic.collected && dist < 24) {
-        hiddenRelic.collected = true;
-        gameState.score += 1;
-        hiddenRelic.bannerTimer = 3.0;
+        if (hiddenRelic.revealed && !hiddenRelic.collected) {
+            if (dist < 22 || (dist < 42 && (keys.has("e") || keys.has(" ")))) {
+                collectHiddenRelic();
+            }
+        }
     }
-}
 
-function drawHiddenRelic(time) {
-    if (hiddenRelic.collected) {
-        if (hiddenRelic.bannerTimer > 0) {
-            const alpha = Math.min(1, hiddenRelic.bannerTimer);
+    function drawHiddenRelic(time) {
+        // Draw collection shockwave ring & burst particles
+        if (hiddenRelic.ringAlpha > 0) {
             ctx.save();
-            ctx.fillStyle = `rgba(34, 22, 13, ${0.85 * alpha})`;
-            roundRectPath(ctx, GAME_WIDTH / 2 - 165, 50, 330, 30, 10);
-            ctx.fill();
-            ctx.strokeStyle = `rgba(98, 240, 224, ${0.85 * alpha})`;
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = `rgba(98, 240, 224, ${hiddenRelic.ringAlpha})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(hiddenRelic.x, hiddenRelic.y, hiddenRelic.ringRadius, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = `rgba(248, 232, 184, ${alpha})`;
-            ctx.font = "600 13px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText("Discovered the Hidden Sunspire Relic!", GAME_WIDTH / 2, 65);
             ctx.restore();
         }
-        return;
-    }
 
-    const px = player.x + player.width / 2;
-    const py = player.y + player.height / 2;
-    const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
-
-    // Subtle faint shimmer in the sand when explorer gets close before reveal
-    if (!hiddenRelic.revealed) {
-        if (dist < 95) {
-            const hintAlpha = (1 - dist / 95) * (0.25 + Math.sin(time * 5) * 0.12);
-            ctx.fillStyle = `rgba(98, 240, 224, ${hintAlpha})`;
+        for (const p of hiddenRelic.burstParticles) {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.isGold
+                ? `rgba(244, 198, 92, ${alpha})`
+                : `rgba(98, 240, 224, ${alpha})`;
             ctx.beginPath();
-            ctx.arc(hiddenRelic.x, hiddenRelic.y, 10, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
             ctx.fill();
         }
-        return;
-    }
 
-    const p = easeInOutCubic(hiddenRelic.revealProgress);
-    const bob = Math.sin(time * 3.2) * 3.5;
+        if (hiddenRelic.collected) {
+            if (hiddenRelic.bannerTimer > 0) {
+                const alpha = Math.min(1, hiddenRelic.bannerTimer);
+                ctx.save();
+                ctx.fillStyle = `rgba(34, 22, 13, ${0.85 * alpha})`;
+                roundRectPath(ctx, GAME_WIDTH / 2 - 165, 50, 330, 30, 10);
+                ctx.fill();
+                ctx.strokeStyle = `rgba(98, 240, 224, ${0.85 * alpha})`;
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                ctx.fillStyle = `rgba(248, 232, 184, ${alpha})`;
+                ctx.font = "600 13px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("Discovered the Hidden Sunspire Relic!", GAME_WIDTH / 2, 65);
+                ctx.restore();
+            }
+            return;
+        }
 
-    ctx.save();
-    ctx.translate(hiddenRelic.x, hiddenRelic.y + bob - (1 - p) * 10);
-    ctx.scale(p, p);
+        const px = player.x + player.width / 2;
+        const py = player.y + player.height / 2;
+        const dist = Math.hypot(px - hiddenRelic.x, py - hiddenRelic.y);
 
-    // Radiant turquoise-gold aura
-    const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
-    aura.addColorStop(0, "rgba(98, 240, 224, 0.85)");
-    aura.addColorStop(0.5, "rgba(244, 198, 92, 0.35)");
-    aura.addColorStop(1, "rgba(244, 198, 92, 0)");
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(0, 0, 28, 0, Math.PI * 2);
-    ctx.fill();
+        // Subtle faint shimmer in the sand when explorer gets close before reveal
+        if (!hiddenRelic.revealed) {
+            if (dist < 95) {
+                const hintAlpha = (1 - dist / 95) * (0.25 + Math.sin(time * 5) * 0.12);
+                ctx.fillStyle = `rgba(98, 240, 224, ${hintAlpha})`;
+                ctx.beginPath();
+                ctx.arc(hiddenRelic.x, hiddenRelic.y, 10, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            return;
+        }
 
-    // Rotating outer golden rune ring
-    ctx.save();
-    ctx.rotate(time * 1.1);
-    ctx.strokeStyle = "#f2c65e";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Inner glowing turquoise sun-crystal
-    ctx.fillStyle = "#4ff0df";
-    ctx.strokeStyle = "#8a5a1e";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, -11);
-    ctx.lineTo(8, 0);
-    ctx.lineTo(0, 11);
-    ctx.lineTo(-8, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Center golden eye core
-    ctx.fillStyle = "#fff1b8";
-    ctx.beginPath();
-    ctx.arc(0, 0, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-}
-
-function drawWaystones() {
-    for (const w of routeWaystones) {
-        const path = shiftingSandPaths[w.pathIndex];
-        const isSafe = path && path.level < 0.25;
-        const glow = 0.65 + Math.sin(w.pulse) * 0.3;
+        const p = easeInOutCubic(hiddenRelic.revealProgress);
+        const bob = Math.sin(time * 3.2) * 3.5;
 
         ctx.save();
-        if (w.discovered) {
-            ctx.fillStyle = "rgba(240, 198, 102, 0.45)";
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, 7, 0, Math.PI * 2);
-            ctx.fill();
-        } else if (isSafe) {
-            const aura = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, 22);
-            aura.addColorStop(0, `rgba(98, 240, 224, ${0.75 * glow})`);
-            aura.addColorStop(1, "rgba(98, 240, 224, 0)");
-            ctx.fillStyle = aura;
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, 22, 0, Math.PI * 2);
-            ctx.fill();
+        ctx.translate(hiddenRelic.x, hiddenRelic.y + bob - (1 - p) * 10);
+        ctx.scale(p, p);
 
-            ctx.fillStyle = "#62f0e0";
-            ctx.strokeStyle = "#185c58";
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(w.x, w.y - 10);
-            ctx.lineTo(w.x + 8, w.y);
-            ctx.lineTo(w.x, w.y + 10);
-            ctx.lineTo(w.x - 8, w.y);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-        } else {
-            ctx.fillStyle = "rgba(180, 140, 90, 0.35)";
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, 6, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        // Radiant turquoise-gold aura
+        const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
+        aura.addColorStop(0, "rgba(98, 240, 224, 0.85)");
+        aura.addColorStop(0.5, "rgba(244, 198, 92, 0.35)");
+        aura.addColorStop(1, "rgba(244, 198, 92, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating outer golden rune ring
+        ctx.save();
+        ctx.rotate(time * 1.1);
+        ctx.strokeStyle = "#f2c65e";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
-    }
-}
 
-function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
+        // Inner glowing turquoise sun-crystal
+        ctx.fillStyle = "#4ff0df";
+        ctx.strokeStyle = "#8a5a1e";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(0, 11);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-// Three route-altering sanddrifts: [West Shrine, Center Temple Approach, East Oasis]
-const shiftingSandPaths = [
-    {
-        name: "West Shrine",
-        x: 242,
-        y: 292,
-        w: 64,
-        h: 48,
-        level: 0, // 0 = open, 1 = raised/blocked
-        target: 0,
-        activePhases: [2], // Blocked during phase 2
-    },
-    {
-        name: "Center Approach",
-        x: 444,
-        y: 196,
-        w: 72,
-        h: 42,
-        level: 0,
-        target: 0,
-        activePhases: [1], // Blocked during phase 1
-    },
-    {
-        name: "East Oasis",
-        x: 640,
-        y: 296,
-        w: 64,
-        h: 48,
-        level: 1,
-        target: 1,
-        activePhases: [0], // Blocked during phase 0
-    },
-];
+        // Center golden eye core
+        ctx.fillStyle = "#fff1b8";
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
 
-function updateShiftingSand(dt) {
-    sandShiftTimer -= dt;
-    if (sandShiftTimer <= 0) {
-        sandShiftTimer = SHIFT_INTERVAL;
-        sandPhase = (sandPhase + 1) % 3;
-        shiftBannerTimer = 2.4;
-        for (const s of shiftingSandPaths) {
-            s.target = s.activePhases.includes(sandPhase) ? 1 : 0;
+        ctx.restore();
+
+        // Show [E] Collect prompt when explorer is within interaction range
+        if (dist < 42) {
+            ctx.save();
+            ctx.fillStyle = "rgba(34, 22, 13, 0.85)";
+            roundRectPath(ctx, hiddenRelic.x - 46, hiddenRelic.y - 38, 92, 20, 6);
+            ctx.fill();
+            ctx.strokeStyle = "#f2c65e";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = "#f7e3b5";
+            ctx.font = "600 11px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("[E] Collect Relic", hiddenRelic.x, hiddenRelic.y - 28);
+            ctx.restore();
         }
     }
 
-    if (shiftBannerTimer > 0) {
-        shiftBannerTimer = Math.max(0, shiftBannerTimer - dt);
+    function drawWaystones() {
+        for (const w of routeWaystones) {
+            const path = shiftingSandPaths[w.pathIndex];
+            const isSafe = path && path.level < 0.25;
+            const glow = 0.65 + Math.sin(w.pulse) * 0.3;
+
+            ctx.save();
+            if (w.discovered) {
+                ctx.fillStyle = "rgba(240, 198, 102, 0.45)";
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (isSafe) {
+                const aura = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, 22);
+                aura.addColorStop(0, `rgba(98, 240, 224, ${0.75 * glow})`);
+                aura.addColorStop(1, "rgba(98, 240, 224, 0)");
+                ctx.fillStyle = aura;
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, 22, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#62f0e0";
+                ctx.strokeStyle = "#185c58";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(w.x, w.y - 10);
+                ctx.lineTo(w.x + 8, w.y);
+                ctx.lineTo(w.x, w.y + 10);
+                ctx.lineTo(w.x - 8, w.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = "rgba(180, 140, 90, 0.35)";
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
     }
 
-    for (const s of shiftingSandPaths) {
+    function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    // Three route-altering sanddrifts: [West Shrine, Center Temple Approach, East Oasis]
+    const shiftingSandPaths = [
+        {
+            name: "West Shrine",
+            x: 242,
+            y: 292,
+            w: 64,
+            h: 48,
+            level: 0, // 0 = open, 1 = raised/blocked
+            target: 0,
+            activePhases: [2], // Blocked during phase 2
+        },
+        {
+            name: "Center Approach",
+            x: 444,
+            y: 196,
+            w: 72,
+            h: 42,
+            level: 0,
+            target: 0,
+            activePhases: [1], // Blocked during phase 1
+        },
+        {
+            name: "East Oasis",
+            x: 640,
+            y: 296,
+            w: 64,
+            h: 48,
+            level: 1,
+            target: 1,
+            activePhases: [0], // Blocked during phase 0
+        },
+    ];
+
+    function updateShiftingSand(dt) {
+        sandShiftTimer -= dt;
+        if (sandShiftTimer <= 0) {
+            sandShiftTimer = SHIFT_INTERVAL;
+            sandPhase = (sandPhase + 1) % 3;
+            shiftBannerTimer = 2.4;
+            for (const s of shiftingSandPaths) {
+                s.target = s.activePhases.includes(sandPhase) ? 1 : 0;
+            }
+        }
+
+        if (shiftBannerTimer > 0) {
+            shiftBannerTimer = Math.max(0, shiftBannerTimer - dt);
+        }
+
+        for (const s of shiftingSandPaths) {
             const isTransitioning = Math.abs(s.level - s.target) > 0.005;
             if (isTransitioning) {
                 s.level = moveToward(s.level, s.target, dt * 0.9);
@@ -5078,7 +5171,7 @@ function update(dt) {
 
                                 // Drifting golden sand particles
                                 drawDustMotes();
-    drawInscriptionHint();
+                                drawInscriptionHint();
                                 // Explorer backpack with rolled canvas bedroll
                                 function drawBackpack() {
                                     if (facing === "up") {
@@ -5668,7 +5761,7 @@ function update(dt) {
 
                             drawBraziers(gameState.time);
                             drawDustMotes();
-    drawInscriptionHint();
+                            drawInscriptionHint();
                             for (const item of drawList) {
                                 item.draw(ctx, gameState.time);
                             }
@@ -5683,7 +5776,7 @@ function update(dt) {
                         }
                         drawBraziers(gameState.time);
                         drawDustMotes();
-    drawInscriptionHint();
+                        drawInscriptionHint();
                         c.fillStyle = "#1d8a86";
                         c.fillRect(-8.3, headY - 7, 16.6, 2.8);
 
@@ -5730,9 +5823,9 @@ function update(dt) {
                             const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
                             lastTime = timestamp;
                             drawShiftingSandPaths(gameState.time);
-    drawAncientMarkings(gameState.time);
-    drawWaystones();
-    drawHiddenRelic(gameState.time);
+                            drawAncientMarkings(gameState.time);
+                            drawWaystones();
+                            drawHiddenRelic(gameState.time);
                             drawWindTufts(gameState.time);
                             drawFootDust();
 
@@ -5761,7 +5854,7 @@ function update(dt) {
                     requestAnimationFrame(gameLoop);
                     drawBraziers(gameState.time);
                     drawDustMotes();
-    drawInscriptionHint();
+                    drawInscriptionHint();
 
                     hpElement.textContent = gameState.hp;
                     scoreElement.textContent = gameState.score;
