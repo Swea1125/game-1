@@ -160,6 +160,74 @@ let sandPhase = 0;
 let shiftBannerTimer = 0;
 const shiftParticles = [];
 
+// Route-discovery waystones: players observe which sand path is safe/open to reach each relic
+const routeWaystones = [
+    { name: "West Shrine", pathIndex: 0, x: 196, y: 244, discovered: false, pulse: 0 },
+    { name: "Sun Temple", pathIndex: 1, x: 480, y: 158, discovered: false, pulse: 1.4 },
+    { name: "Oasis Shore", pathIndex: 2, x: 710, y: 344, discovered: false, pulse: 2.8 },
+];
+
+function updateWaystones(dt) {
+    for (const w of routeWaystones) {
+        w.pulse += dt * 3;
+        if (w.discovered) continue;
+        const path = shiftingSandPaths[w.pathIndex];
+        const isSafeRoute = path && path.level < 0.25;
+        if (!isSafeRoute) continue;
+
+        const dist = Math.hypot(
+            player.x + player.width / 2 - w.x,
+            player.y + player.height / 2 - w.y
+        );
+        if (dist < 26) {
+            w.discovered = true;
+            gameState.score += 1;
+        }
+    }
+}
+
+function drawWaystones() {
+    for (const w of routeWaystones) {
+        const path = shiftingSandPaths[w.pathIndex];
+        const isSafe = path && path.level < 0.25;
+        const glow = 0.65 + Math.sin(w.pulse) * 0.3;
+
+        ctx.save();
+        if (w.discovered) {
+            ctx.fillStyle = "rgba(240, 198, 102, 0.45)";
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 7, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (isSafe) {
+            const aura = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, 22);
+            aura.addColorStop(0, `rgba(98, 240, 224, ${0.75 * glow})`);
+            aura.addColorStop(1, "rgba(98, 240, 224, 0)");
+            ctx.fillStyle = aura;
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#62f0e0";
+            ctx.strokeStyle = "#185c58";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(w.x, w.y - 10);
+            ctx.lineTo(w.x + 8, w.y);
+            ctx.lineTo(w.x, w.y + 10);
+            ctx.lineTo(w.x - 8, w.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = "rgba(180, 140, 90, 0.35)";
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
 function easeInOutCubic(t) {
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -3862,6 +3930,7 @@ function update(dt) {
     gameState.time += dt;
     gameState.time += dt;
     updateShiftingSand(dt);
+    updateWaystones(dt);
 
     function rectsOverlap(ax, ay, aw, ah, b) {
         return ax < b.x + b.w && ax + aw > b.x && ay < b.y + b.h && ay + ah > b.y;
@@ -5432,6 +5501,7 @@ function update(dt) {
                             const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
                             lastTime = timestamp;
                             drawShiftingSandPaths(gameState.time);
+    drawWaystones();
                             drawWindTufts(gameState.time);
                             drawFootDust();
 
