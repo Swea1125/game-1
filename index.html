@@ -1,27 +1,30 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2D Adventure Game</title>
-  <link rel="stylesheet" href="style.css" />
-  <script src="script.js" defer></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sunspire Ruins — 2D Desert Adventure</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
 </head>
+
 <body>
-  <main class="game-container">
-    <header class="hud">
-      <div class="hud-item">HP: <span id="hpValue">100</span></div>
-      <div class="hud-title">2D Adventure</div>
-      <div class="hud-item">Score: <span id="scoreValue">0</span></div>
-    </header>
+    <main class="game-container">
+        <header class="hud">
+            <div class="hud-item">HP: <span id="hpValue">100</span></div>
+            <div class="hud-title">Sunspire Ruins</div>
+            <div class="hud-item">Relics: <span id="scoreValue">0</span></div>
+        </header>
 
-    <div class="canvas-wrapper">
-      <canvas id="gameCanvas" width="960" height="540"></canvas>
-    </div>
+        <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="960" height="540"></canvas>
+        </div>
 
-    <footer class="controls-hint">
-      Move: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or Arrow Keys
-    </footer>
-  </main>
+        <footer class="controls-hint">
+            Move: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or Arrow Keys
+        </footer>
+    </main>
 </body>
+
 </html>
