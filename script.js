@@ -184,6 +184,49 @@ const routeWaystones = [
     { name: "Oasis Shore", pathIndex: 2, x: 710, y: 344, discovered: false, pulse: 2.8 },
 ];
 
+// Hidden passage in the northeastern ruins that opens when approached
+const hiddenPassage = {
+    x: 696,
+    y: 120,
+    w: 58,
+    h: 28,
+    open: false,
+    openProgress: 0,
+};
+
+function updateHiddenPassage(dt) {
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    const dist = Math.hypot(px - (hiddenPassage.x + hiddenPassage.w / 2), py - (hiddenPassage.y + hiddenPassage.h / 2));
+    if (!hiddenPassage.open && dist < 52) {
+        hiddenPassage.open = true;
+    }
+    if (hiddenPassage.open && hiddenPassage.openProgress < 1) {
+        hiddenPassage.openProgress = Math.min(1, hiddenPassage.openProgress + dt * 2.0);
+    }
+}
+
+function drawHiddenPassage(time) {
+    const p = easeInOutCubic(hiddenPassage.openProgress);
+    const alpha = 1 - p * 0.82;
+    ctx.save();
+    ctx.fillStyle = `rgba(196, 152, 92, ${alpha})`;
+    roundRectPath(ctx, hiddenPassage.x, hiddenPassage.y, hiddenPassage.w, hiddenPassage.h, 4);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(107, 69, 32, ${alpha})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    if (!hiddenPassage.open) {
+        const glow = 0.45 + Math.sin(time * 3) * 0.25;
+        ctx.fillStyle = `rgba(98, 240, 224, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(hiddenPassage.x + hiddenPassage.w / 2, hiddenPassage.y + hiddenPassage.h / 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
 function updateWaystones(dt) {
     for (const w of routeWaystones) {
         w.pulse += dt * 3;
@@ -4167,6 +4210,16 @@ function populateDesertScene() {
     // Oasis water pool collider (keeps explorer on the sandy shore)
     addSolid(766, 404, 104, 58, "water");
 
+    // Deeper ruins: narrow pathways & additional obstacles
+    addRuinWall(250, 355, 86, 28);
+    addRuinWall(610, 355, 86, 28);
+    addPillar(430, 240, 48, true);
+    addPillar(530, 240, 48, true);
+    addBoulder(412, 396, 0.85);
+    addBoulder(546, 396, 0.85);
+    addCactus(228, 224, 0.85, true);
+    addCactus(726, 266, 0.85, false);
+
     // Oasis date palms (lower right)
     addPalmTree(884, 392, 1.0);
     addPalmTree(774, 486, 0.86);
@@ -4265,6 +4318,7 @@ function update(dt) {
     gameState.time += dt;
     gameState.time += dt;
     updateShiftingSand(dt);
+    updateHiddenPassage(dt);
     updateWaystones(dt);
     updateHiddenRelic(dt);
 
