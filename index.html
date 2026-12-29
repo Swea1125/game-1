@@ -14,11 +14,33 @@
         <header class="hud">
             <div class="hud-item">HP: <span id="hpValue">100</span></div>
             <div class="hud-title">Sunspire Ruins</div>
-            <div class="hud-item">Relics: <span id="scoreValue">0</span></div>
+            <div class="hud-right">
+                <div class="hud-item">Relics: <span id="scoreValue">0</span></div>
+                <button id="tutorialBtn" class="hud-btn" type="button" title="Open Guide">? Guide</button>
+            </div>
         </header>
 
         <div class="canvas-wrapper">
             <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+            <div id="tutorialOverlay" class="tutorial-overlay" role="dialog" aria-modal="true"
+                aria-labelledby="tutorialTitle">
+                <div class="tutorial-card">
+                    <h2 id="tutorialTitle">Welcome to Sunspire Ruins</h2>
+                    <p class="tutorial-subtitle">Explore at your own pace — there is no timer or rush.</p>
+                    <ul class="tutorial-list">
+                        <li><strong>Movement:</strong> Use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or
+                            <strong>Arrow Keys</strong> to walk.</li>
+                        <li><strong>Shifting Sand Paths:</strong> Desert winds raise and lower sandbanks every few
+                            seconds, opening new routes.</li>
+                        <li><strong>Obstacles:</strong> Navigate around ancient walls, boulders, cacti, and the oasis
+                            water.</li>
+                        <li><strong>Relics:</strong> Follow glowing ground symbols, reveal hidden relics, and press
+                            <kbd>E</kbd> or <kbd>Space</kbd> to collect.</li>
+                    </ul>
+                    <button id="startExploreBtn" class="tutorial-start-btn" type="button">Start Exploring</button>
+                </div>
+            </div>
         </div>
 
         <footer class="controls-hint">

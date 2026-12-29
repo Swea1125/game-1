@@ -3,6 +3,23 @@ const ctx = canvas.getContext("2d");
 
 const hpElement = document.getElementById("hpValue");
 const scoreElement = document.getElementById("scoreValue");
+const tutorialOverlay = document.getElementById("tutorialOverlay");
+const startExploreBtn = document.getElementById("startExploreBtn");
+const tutorialBtn = document.getElementById("tutorialBtn");
+
+function openTutorial() {
+    tutorialOverlay.classList.remove("hidden");
+    gameState.isRunning = false;
+    keys.clear();
+}
+
+function closeTutorial() {
+    tutorialOverlay.classList.add("hidden");
+    gameState.isRunning = true;
+}
+
+startExploreBtn.addEventListener("click", closeTutorial);
+tutorialBtn.addEventListener("click", openTutorial);
 
 // Logical canvas dimensions (matches HTML width/height)
 const GAME_WIDTH = canvas.width;
